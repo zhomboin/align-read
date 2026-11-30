@@ -158,7 +158,7 @@ export function createContentFit(body: HTMLElement) {
     }
     fitEdgeBars(candidates);
     if (layout) fitSidebar(layout, width);
-    fitReadingGrids(grid => set(grid, { display: 'block' }));
+    fitReadingGrids((grid, tracks) => set(grid, { 'grid-template-columns': tracks }));
   }
 
   return {
