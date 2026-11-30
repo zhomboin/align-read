@@ -1,3 +1,4 @@
+import { createReadingGridFit } from './reading-grids';
 import type { SidebarLayout } from './sidebar';
 
 const readingSelector = 'main,article,[role=main],h1';
@@ -7,6 +8,7 @@ type Property = { original: string; priority: string; applied: string };
 type ElementStyles = { hadAttribute: boolean; properties: Map<string, Property> };
 
 export function createContentFit(body: HTMLElement) {
+  const fitReadingGrids = createReadingGridFit(body);
   const overridden = new Map<HTMLElement, ElementStyles>();
 
   function set(element: HTMLElement, styles: Record<string, string>) {
@@ -156,6 +158,7 @@ export function createContentFit(body: HTMLElement) {
     }
     fitEdgeBars(candidates);
     if (layout) fitSidebar(layout, width);
+    fitReadingGrids((grid, tracks) => set(grid, { 'grid-template-columns': tracks }));
   }
 
   return {

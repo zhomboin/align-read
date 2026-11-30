@@ -76,7 +76,10 @@ export function createSplit(
     host.style.setProperty('width', (width - leftWidth) + 'px', 'important');
     // The fixed body isolates its stacking order without re-anchoring fixed descendants.
     sheet.replaceSync(`
-      ${layer ? '' : ':root { overflow: hidden !important; }'}
+      ${layer ? '' : `:root {
+        overflow: hidden !important;
+        scrollbar-gutter: auto !important;
+      }`}
       ${layer ? `[${sourceAttribute}="${sourceId}"]` : ':root > body'} {
         position: fixed !important;
         inset: 0 auto auto 0 !important;
