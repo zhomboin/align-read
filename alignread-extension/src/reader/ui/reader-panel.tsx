@@ -68,7 +68,7 @@ export function ReaderPanel(props: Props) {
               disabled={modeSwitch.pending} onClick={props.togglePause}>
               {state.status === 'paused' ? '继续' : '暂停'}
             </button>}
-            {state.failed > 0 && <button type="button" disabled={modeSwitch.pending} onClick={() => props.retry()}>
+            {(state.failed > 0 || state.error === 'timeout') && <button type="button" disabled={modeSwitch.pending} onClick={() => props.retry()}>
               重试失败项
             </button>}
           </>}

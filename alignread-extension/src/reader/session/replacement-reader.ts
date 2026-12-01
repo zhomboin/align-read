@@ -247,7 +247,7 @@ export function startReplacementReader(session: Session, afterClose: (error?: Er
   return success({
     translationsForMode: translation.translationsForMode,
     id: session.id, state: translation.state, close: () => close(),
-    pause: translation.pause, resume: translation.resume, retry: translation.retry, clearCache: translation.clearCache,
+    batchProgress: translation.batchProgress, pause: translation.pause, resume: translation.resume, retry: translation.retry, clearCache: translation.clearCache,
     focusMode: toolbar.focusMode,
   });
 }

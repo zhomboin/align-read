@@ -149,6 +149,7 @@ export type ReaderRequest =
   | { type: 'resize'; sessionId: string; ratio: number };
 export type ReaderCommand =
   | { type: 'reader:state' | `reader:${ReaderControl}` }
+  | { type: 'reader:batch-progress'; sessionId: string; batchId: string }
   | { type: 'reader:clear-cache'; disable?: boolean }
   | { type: 'reader:switch-mode'; previousSessionId: string; session: Session }
   | { type: 'reader:start'; session: Session };

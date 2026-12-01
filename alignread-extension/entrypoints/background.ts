@@ -595,7 +595,16 @@ async function translate(tabId: number, kind: SessionKind, grant: Grant, message
     if (pageFailure) return pageFailure;
   }
   if (signal.aborted) return failure('stale');
+  let lastProgress = -Infinity;
   const request = {
+    onStreamData: kind === 'reader' ? () => {
+      const now = Date.now();
+      if (signal.aborted || now - lastProgress < 1000) return;
+      lastProgress = now;
+      void send(tabId, grant.documentId, {
+        type: 'reader:batch-progress', sessionId: grant.session.id, batchId: message.batchId,
+      }).catch(() => undefined);
+    } : undefined,
     source: grant.session.source, target: grant.session.target, range: grant.session.range,
     id: message.batchId, items: message.items,
   };

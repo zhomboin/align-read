@@ -207,6 +207,21 @@ async function checkNamedAiWorkers({request, dispatch, settings, tabs, grants, s
 
     const switched = await request({type: 'switch-provider', tabId, provider}, 'popup');
     assert.equal(switched.value.settings.provider, provider);
+    assert((await request({
+      type: 'start', tabId, provider, options: {
+        source: 'en', target: 'zh-CN', range: 'main',
+      }
+    }, 'popup')).ok);
+    const sessionId = session['reader:71'].session.id;
+    const batchId = 'reader-' + provider;
+    assert((await dispatch({ type: 'batch', sessionId, batchId, items: [{ id: 'sample', text: 'Reader text' }] },
+      { tab: { id: tabId }, documentId, url, frameId: 0 })).ok);
+    const progress = tabs.get(tabId).lastProgress;
+    if (provider === 'minimax') {
+      assert.equal(progress.type, 'reader:batch-progress');
+      assert.equal(progress.sessionId, sessionId);
+      assert.equal(progress.batchId, batchId);
+    } else assert.equal(progress, undefined);
     assert((await request({type: 'selection-start', tabId, provider, options: {
       source: 'en', target: 'zh-CN', range: 'main',
     }}, 'popup')).ok);

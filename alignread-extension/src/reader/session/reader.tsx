@@ -23,7 +23,8 @@ export type ActiveReader = {
   pause: () => void; resume: () => void; clearCache: (disable?: boolean) => void;
   translationsForMode: (next: Session) => ModeTranslations | undefined;
   focusMode: () => void;
-  retry?: () => void;
+  retry: () => void;
+  batchProgress: (batchId: string) => void;
 };
 
 const refreshDelay = 80;
@@ -308,7 +309,8 @@ export function startReader(session: Session, afterClose: (error?: ErrorCode) =>
   scheduleRefresh(0);
   return success({
     translationsForMode: translation.translationsForMode,
-    id: session.id, state, close: () => close(), pause: translation.pause, resume: translation.resume,
+    id: session.id, state, close: () => close(), retry: translation.retry, batchProgress: translation.batchProgress,
+    pause: translation.pause, resume: translation.resume,
     clearCache: translation.clearCache, focusMode: () => focusReaderMode(split.shadow),
   });
 }
