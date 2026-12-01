@@ -235,6 +235,7 @@ export function createTranslation(session: Session, signal: AbortSignal, update:
       result = failure('unavailable');
     }
     if (signal.aborted || inFlight?.id !== message.batchId) return;
+    clearResponseTimer();
     inFlight.result = result;
     run();
   }
@@ -281,6 +282,7 @@ export function createTranslation(session: Session, signal: AbortSignal, update:
     canceling = batch.id;
     void requestCancel(batch.id).then(() => {
       if (canceling !== batch.id) return;
+      clearResponseTimer();
       canceling = undefined;
       run();
     });

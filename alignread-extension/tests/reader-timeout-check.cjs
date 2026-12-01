@@ -7,6 +7,7 @@ function installDelayedReply() {
   const timers = new Map();
   const batches = [];
   const cancelled = [];
+  const acknowledgments = new Map();
   window.setTimeout = (callback, delay, ...args) => {
     const id = schedule(callback, delay, ...args);
     if (delay === 30_000) timers.set(id, callback);
@@ -19,7 +20,7 @@ function installDelayedReply() {
   chrome.runtime.sendMessage = message => {
     if (message.type === 'cancel') {
       cancelled.push(message.batchId);
-      return new Promise(() => { });
+      return new Promise(resolve => acknowledgments.set(message.batchId, resolve));
     }
     if (message.type !== 'batch') return send(message);
     return new Promise(resolve => batches.push({
@@ -33,7 +34,7 @@ function installDelayedReply() {
     }));
   };
   globalThis.delayed = {
-    batches, cancelled,
+    batches, cancelled, acknowledgments,
     timer: () => [...timers.keys()],
     expire() {
       if (timers.size !== 1) throw Error('Expected one deadline for the active batch');
@@ -95,13 +96,22 @@ async function checkReaderTimeout({ evaluate, until, replaceFixture, startLayout
     await until(() => evaluate('delayed.batches.length === 3'));
     await evaluate('document.querySelector("main p").textContent = "New text while cancellation is pending"');
     await until(() => evaluate('delayed.cancelled.includes(delayed.batches[2].id)'));
+    const previousDeadline = await evaluate('delayed.timer()');
+    assert.equal(previousDeadline.length, 1);
+    await evaluate('delayed.acknowledgments.get(delayed.batches[2].id)()');
+    await until(() => evaluate('delayed.batches.length === 4'));
+    const nextDeadline = await evaluate('delayed.timer()');
+    assert.equal(nextDeadline.length, 1);
+    assert.notDeepEqual(nextDeadline, previousDeadline);
+    await evaluate('document.querySelector("main p").textContent = "Unacknowledged cancellation"');
+    await until(() => evaluate('delayed.cancelled.includes(delayed.batches[3].id)'));
     await evaluate('delayed.expire()');
     assert.equal((await readerState()).error, 'timeout');
     await evaluate('[...pane.querySelectorAll("button")].find(button => button.textContent === "重试失败项").click()');
-    await until(() => evaluate('delayed.batches.length === 4'));
+    await until(() => evaluate('delayed.batches.length === 5'));
     await evaluate('readerCommand({type:"reader:stop"})');
     assert.deepEqual(await evaluate('delayed.timer()'), []);
-    await evaluate('delayed.batches[3].finish("过期 ")');
+    await evaluate('delayed.batches[4].finish("过期 ")');
     assert.equal(await readerState(), null);
   } finally {
     await evaluate('readerCommand({type:"reader:stop"})');
