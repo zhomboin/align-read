@@ -69,8 +69,17 @@ header button { min-block-size: 32px; padding: 4px 10px; font-size: 13px; white-
   color: var(--danger);
 }
 
-.stop-action:hover:not(:disabled) { background: var(--danger-soft); }
-.retranslate-action { margin-inline-start: auto; font-size: 13px; color: var(--muted); min-block-size: 32px; padding: 4px 8px; }
+.stop-action:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+
+.retranslate-action {
+  margin-inline-start: auto;
+  min-block-size: 32px;
+  padding: 4px 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
 
 .selection-actions {
   display: grid;
