@@ -8,7 +8,9 @@ export function startSelection(session: SelectionSession, signal: AbortSignal, c
   const panel = createPanel(session);
   let selected: SelectedText | undefined;
   let frame = 0;
+  let copyTimer = 0;
   let open = false;
+  let insideCard = false;
   let translation = '';
   let sequence = 0;
   let requestId: string | undefined;
@@ -22,6 +24,7 @@ export function startSelection(session: SelectionSession, signal: AbortSignal, c
 
   signal.addEventListener('abort', () => {
     cancelAnimationFrame(frame);
+    clearTimeout(copyTimer);
     cancel();
     panel.host.remove();
     selected = undefined;
@@ -30,8 +33,10 @@ export function startSelection(session: SelectionSession, signal: AbortSignal, c
 
   function dismiss(restoreFocus = false) {
     const focused = restoreFocus && panel.shadow.activeElement !== null;
+    clearTimeout(copyTimer);
     cancel();
     open = false;
+    insideCard = false;
     translation = '';
     panel.render('', '', '', false);
     panel.position(selected?.range, false);
@@ -40,6 +45,10 @@ export function startSelection(session: SelectionSession, signal: AbortSignal, c
 
   function refresh() {
     if (!currentPage()) return;
+    if (open && insideCard && selected) {
+      if (selected.range.startContainer.isConnected) panel.position(selected.range, true);
+      return;
+    }
     const next = readSelection();
     if (selected && sameSelection(selected, next)) {
       panel.position(selected.range, open);
@@ -56,13 +65,14 @@ export function startSelection(session: SelectionSession, signal: AbortSignal, c
 
   async function translate(focusCard = false) {
     if (!currentPage() || !selected) return;
-    if (!sameSelection(selected, readSelection())) { refresh(); return; }
+    if (!insideCard && !sameSelection(selected, readSelection())) { refresh(); return; }
+    clearTimeout(copyTimer);
     cancel();
     const source = selected;
     open = true;
     translation = '';
     if (source.text.length > MAX_SELECTION_LENGTH) {
-      panel.render('', '', `选区过长，请选取不超过 ${MAX_SELECTION_LENGTH} 字符的文字。`, false);
+      panel.render('', '', `选区过长，请选取不超过 ${MAX_SELECTION_LENGTH} 字符的文字。`, false, true);
       panel.position(source.range, true);
       if (focusCard) panel.close.focus({ preventScroll: true });
       return;
@@ -76,24 +86,27 @@ export function startSelection(session: SelectionSession, signal: AbortSignal, c
     const result = await send<string>({ type: 'selection:translate', sessionId: session.id, requestId: id, text: source.text });
     if (requestId !== id || !currentPage()) return;
     requestId = undefined;
-    if (!sameSelection(source, readSelection())) { refresh(); return; }
+    if (!insideCard && !sameSelection(source, readSelection())) { refresh(); return; }
     if (result.ok) {
       translation = result.value;
       panel.render(source.text, translation, '', false);
     } else {
       const message = result.error === 'timeout' ? '翻译请求超时，请重试。' :
         result.error === 'stale' ? '本次翻译已结束，请重新开启选词翻译。' : errors[result.error];
-      panel.render(source.text, '', message, result.error !== 'stale');
+      panel.render(source.text, '', message, result.error !== 'stale', true);
     }
     panel.position(source.range, true);
   }
 
+  panel.card.addEventListener('pointerdown', () => {
+    insideCard = true;
+  }, { signal });
   panel.trigger.addEventListener('click', (event) => { void translate(event.detail === 0); }, { signal });
   panel.retry.addEventListener('click', (event) => { void translate(event.detail === 0); }, { signal });
   panel.close.addEventListener('click', () => dismiss(true), { signal });
   panel.copy.addEventListener('click', async () => {
     if (!currentPage() || !translation || !selected) return;
-    if (!sameSelection(selected, readSelection())) { refresh(); return; }
+    if (!insideCard && !sameSelection(selected, readSelection())) { refresh(); return; }
     const source = selected;
     const text = translation;
     let copied = false;
@@ -106,12 +119,21 @@ export function startSelection(session: SelectionSession, signal: AbortSignal, c
       copied = copyText(text);
     }
     if (!open || selected !== source || translation !== text || !currentPage()) return;
-    panel.render(source.text, text, copied ? '已复制' : '复制失败，请重试。', false);
+    clearTimeout(copyTimer);
+    panel.render(source.text, text, copied ? '已复制' : '复制失败，请重试。', false, !copied, copied);
     panel.position(source.range, true);
+    if (copied) {
+      copyTimer = window.setTimeout(() => {
+        if (open && selected === source && translation === text) {
+          panel.render(source.text, text, '已复制', false, false, false);
+        }
+      }, 1500);
+    }
   }, { signal });
 
   document.addEventListener('pointerdown', (event) => {
     if (open && event.target !== panel.host) {
+      insideCard = false;
       selected = undefined;
       dismiss();
     }

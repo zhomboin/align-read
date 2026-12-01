@@ -237,11 +237,25 @@ async function checkSelectionPage({page, evaluate, until, build, initReader}) {
   await evaluate('finishSelection({ok:true,value:"专注阅读者"})');
   await until(() => visible('copy'));
   assert.equal(await content('result'), '专注阅读者');
+  assert.equal(await evaluate('getComputedStyle(selectionShadow.querySelector(".result")).userSelect'), 'text');
   await click('copy');
   await until(async () => (await content('status')) === '已复制');
+  assert.equal(await evaluate('selectionShadow.querySelector(".copy").dataset.copied'), 'true');
   assert.equal(await evaluate('copiedSelection'), '专注阅读者');
   assert.equal(await evaluate('getSelection().toString()'), 'focused reader');
-  await key('Escape', 27);
+  // Selecting text inside the card must keep the card open and still allow copy
+  await evaluate(`(() => {
+    window.copiedSelection = '';
+    const resultNode = selectionShadow.querySelector('.result');
+    resultNode.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
+    getSelection().removeAllRanges();
+  })()`);
+  await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  assert.equal(await visible('card'), true);
+  await click('copy');
+  await until(async () => (await evaluate('copiedSelection')) === '专注阅读者');
+  await click('close');
+  await pick('source', 2, 16);
   await until(() => visible('trigger'));
   assert.equal(await visible('card'), false);
   assert.equal(await evaluate('getSelection().toString()'), 'focused reader');
@@ -359,7 +373,7 @@ async function checkSelectionPopup({page, evaluate, until, request, saveYoudao, 
   const paragraphButton = 'document.querySelectorAll(".selection-actions button")[1]';
   const paragraphLabel = () => evaluate(paragraphButton + '.textContent.trim()');
   const service = 'document.querySelector(".provider-field select")';
-  const primary = 'document.querySelector("button.primary")';
+  const dualAction = 'document.querySelector(".mode-actions [data-mode=dual]")';
   const label = () => evaluate(button + '?.textContent.trim()');
   const choose = (provider) => evaluate(`fill(${service}, ${JSON.stringify(provider)}, 'change')`);
   const serviceOptions = () => evaluate(`Array.from(${service}.options, option => option.value)`);
@@ -378,7 +392,6 @@ async function checkSelectionPopup({page, evaluate, until, request, saveYoudao, 
   await until(() => evaluate(button + '?.disabled === false'));
   assert.equal(await evaluate(service + '.value'), 'youdao');
   assert.equal(await label(), '开启选词翻译');
-  assert((await evaluate('document.getElementById(' + button + '.getAttribute("aria-describedby")).textContent')).includes('选中文字'));
 
   const count = calls.length;
   assert.equal(await paragraphLabel(), '开启段落翻译');
@@ -400,8 +413,8 @@ async function checkSelectionPopup({page, evaluate, until, request, saveYoudao, 
   await until(async () => (await paragraphLabel()) === '开启段落翻译');
 
   await evaluate(`fill(document.querySelector('.language-fields label:nth-child(2) select'), 'ja', 'change')`);
-  await evaluate(primary + '.click()');
-  await until(() => evaluate(primary + '?.textContent.trim() === "重新翻译"'));
+  await evaluate(dualAction + '.click()');
+  await until(() => evaluate('document.querySelector(".stop-action")?.textContent.trim() === "关闭双栏"'));
   await evaluate(button + '.click()');
   await until(async () => (await label()) === '关闭选词翻译');
   assert(tab.readerState && tab.selectionId);
@@ -410,7 +423,7 @@ async function checkSelectionPopup({page, evaluate, until, request, saveYoudao, 
   assert.deepEqual(await serviceOptions(), ['google', 'youdao']);
   assert(await evaluate(service + '.options[0].textContent.includes("待授权")'));
   await choose('google');
-  await until(() => evaluate(`${service}.value === "google" && ${primary}.textContent.trim() === "配置翻译服务"`));
+  await until(() => evaluate(`${service}.value === "google" && document.querySelector(".setup-cta")?.textContent.trim() === "配置翻译服务"`));
   assert(await evaluate(button + '.disabled'));
   assert.equal(tab.selectionId, undefined);
   assert.equal(tab.readerState, undefined);

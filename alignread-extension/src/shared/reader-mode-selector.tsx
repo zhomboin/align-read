@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from 'react';
+import { type KeyboardEvent, useRef } from 'react';
 import type { ReaderMode } from './reader-messages';
 import { READER_MODE_OPTIONS } from './reader-mode-options';
 
@@ -10,40 +10,44 @@ type Props = {
 };
 
 export function ReaderModeSelector({ className, mode, disabled, onChange }: Props) {
-  const labelId = useId();
-  const slider = useRef<HTMLInputElement>(null);
-  const index = READER_MODE_OPTIONS.findIndex(option => option.value === mode);
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const index = READER_MODE_OPTIONS.findIndex((option) => option.value === mode);
 
-  useLayoutEffect(() => {
-    if (slider.current) slider.current.valueAsNumber = index;
-  }, [index]);
-
-  // 拖动结束后再切换阅读器，让滑块在原工具栏内完成整个手势。
-  useLayoutEffect(() => {
-    const input = slider.current!;
-    function commit() {
-      const next = READER_MODE_OPTIONS[input.valueAsNumber]!.value;
-      input.valueAsNumber = index;
-      if (next !== mode) onChange(next);
-    }
-    input.addEventListener('change', commit);
-    return () => input.removeEventListener('change', commit);
-  }, [index, mode, onChange]);
-
-  function label(option: typeof READER_MODE_OPTIONS[number]) {
-    return <button key={option.value} type="button" className="mode-name" tabIndex={-1} aria-pressed={mode === option.value}
-      onClick={() => {
-        slider.current?.focus({ preventScroll: true });
-        if (mode !== option.value) onChange(option.value);
-      }}>{option.label}</button>;
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (disabled) return;
+    const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1
+      : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
+    if (!delta) return;
+    event.preventDefault();
+    const nextIndex = (index + delta + READER_MODE_OPTIONS.length) % READER_MODE_OPTIONS.length;
+    const next = READER_MODE_OPTIONS[nextIndex]!;
+    buttons.current[nextIndex]?.focus({ preventScroll: true });
+    if (next.value !== mode) onChange(next.value);
   }
 
-  return <fieldset className={`mode-selector ${className}`} dir="ltr" disabled={disabled}>
-    <legend id={labelId}>翻译模式</legend>
-    <div className="mode-track-control">
-      {READER_MODE_OPTIONS.map(label)}
-      <input ref={slider} type="range" min="0" max={READER_MODE_OPTIONS.length - 1} step="1" defaultValue={index}
-        aria-labelledby={labelId} aria-valuetext={READER_MODE_OPTIONS[index]!.label} />
+  return (
+    <div className={`mode-selector ${className}`} role="radiogroup" aria-label="翻译模式"
+      aria-disabled={disabled || undefined} onKeyDown={handleKeyDown}>
+      {READER_MODE_OPTIONS.map((option, itemIndex) => {
+        const active = option.value === mode;
+        return (
+          <button
+            key={option.value}
+            ref={(element) => { buttons.current[itemIndex] = element; }}
+            type="button"
+            role="radio"
+            className="mode-name"
+            data-mode={option.value}
+            data-active-mode={active || undefined}
+            aria-checked={active}
+            tabIndex={active ? 0 : -1}
+            disabled={disabled}
+            onClick={() => { if (!active) onChange(option.value); }}
+          >
+            {option.label}
+          </button>
+        );
+      })}
     </div>
-  </fieldset>;
+  );
 }

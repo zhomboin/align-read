@@ -18,31 +18,30 @@ async function checkReplacementPopup({page, evaluate, until, request, dispatch, 
   assert((await saveYoudao({appKey: 'test-app', appSecret: 'test-secret'})).ok);
   grants.add(youdaoOrigin);
   assert((await request({type: 'select-provider', provider: 'youdao'})).ok);
-  await page('Emulation.setDeviceMetricsOverride', {width: 440, height: 800, deviceScaleFactor: 1, mobile: false});
+  await page('Emulation.setDeviceMetricsOverride', {width: 420, height: 800, deviceScaleFactor: 1, mobile: false});
   await page('Page.navigate', {url: 'http://alignread.test/popup.html'});
 
   const range = '.translation-range-field';
-  const modeInput = 'document.querySelector(".mode-field input[type=range]")';
+  const modeButton = (mode) => `document.querySelector('.mode-actions [data-mode="${mode}"]')`;
   const checked = (field) => `document.querySelector('${field} input[type="radio"]:checked')`;
   const pick = (field, value) => evaluate(`document.querySelector('${field} input[value="${value}"]').labels[0].click()`);
-  const button = (label) => `Array.from(document.querySelectorAll('button')).find(node => node.textContent === ${JSON.stringify(label)})`;
+  const button = (label) => `Array.from(document.querySelectorAll('button')).find(node => node.textContent.trim() === ${JSON.stringify(label)})`;
   const shown = (label) => until(() => evaluate(`!!${button(label)} && !${button(label)}.disabled`));
   const click = (label) => evaluate(`${button(label)}.click()`);
 
-  await shown('开启双栏');
-  assert.equal(await evaluate(`${modeInput}.getAttribute('aria-valuetext')`), '双栏对照');
+  await until(() => evaluate(`!!${modeButton('dual')} && !${modeButton('dual')}.disabled`));
   assert.equal(await evaluate(`${checked(range)}.value`), 'visible');
   await click('开启选词翻译');
   await shown('关闭选词翻译');
   const selectionId = tab.selectionId;
   await pick(range, 'main');
-  await evaluate(`${modeInput}.focus()`);
+  await evaluate(`${modeButton('dual')}.focus()`);
   await page('Input.dispatchKeyEvent', {type: 'keyDown', ...arrowRight});
   await page('Input.dispatchKeyEvent', {type: 'keyUp', ...arrowRight});
-  assert(await evaluate(`${modeInput} === document.activeElement`));
-  assert.equal(await evaluate(`${modeInput}.getAttribute('aria-valuetext')`), '原位翻译');
-  await click('开启原位翻译');
+  assert(await evaluate(`${modeButton('replace')} === document.activeElement`));
+  await evaluate(`${modeButton('replace')}.click()`);
   await shown('恢复原文');
+  assert.equal(await evaluate(`${modeButton('replace')}.getAttribute('aria-pressed')`), 'true');
   assert.equal(session[`reader:${tabId}`].session.mode, 'replace');
   assert.equal(session[`reader:${tabId}`].session.range, 'main');
   assert.deepEqual(await request({type: 'start', tabId, provider: 'youdao', mode: 'invalid',
@@ -53,13 +52,12 @@ async function checkReplacementPopup({page, evaluate, until, request, dispatch, 
   await page('Page.reload');
   await shown('重试失败项');
   assert.equal(await evaluate(`${checked(range)}.value`), 'main');
-  assert.equal(await evaluate(`${modeInput}.getAttribute('aria-valuetext')`), '原位翻译');
+  assert.equal(await evaluate(`${modeButton('replace')}.getAttribute('aria-pressed')`), 'true');
   await click('重试失败项');
   await until(() => tab.readerRetryMode === 'replace');
   await shown('重新翻译');
   assert.equal(tab.selectionId, selectionId);
-  await moveModeSlider(page, evaluate, modeInput, 'dual', true);
-  await click('切换为双栏');
+  await evaluate(`${modeButton('dual')}.click()`);
   await shown('关闭双栏');
   assert.equal(tab.lastReaderCommand, 'reader:switch-mode');
   assert.equal(session[`reader:${tabId}`].session.mode, 'dual');
@@ -69,28 +67,26 @@ async function checkReplacementPopup({page, evaluate, until, request, dispatch, 
   await until(() => tab.readerRetryMode === 'dual');
   await shown('关闭双栏');
   assert.equal(tab.selectionId, selectionId);
-  await evaluate(`Array.from(document.querySelectorAll('.mode-field .mode-name')).find(button => button.textContent === '原位翻译').click()`);
-  await click('切换为原位翻译');
+  await evaluate(`${modeButton('replace')}.click()`);
   await shown('恢复原文');
   assert.equal(tab.lastReaderCommand, 'reader:switch-mode');
   await click('重新翻译');
   await until(() => tab.lastReaderCommand === 'reader:start');
   await shown('恢复原文');
   await click('恢复原文');
-  await shown('开启原位翻译');
+  await until(() => evaluate(`!${modeButton('replace')}.disabled && !${modeButton('replace')}.hasAttribute('aria-pressed')`));
   assert.equal(session[`reader:${tabId}`], undefined);
   assert.equal(tab.selectionId, selectionId);
-  await evaluate(`Array.from(document.querySelectorAll('.mode-field .mode-name')).find(button => button.textContent === '段落双语').click()`);
-  await click('开启段落双语');
+  await evaluate(`${modeButton('bilingual')}.click()`);
   await shown('关闭段落双语');
   assert.equal(session[`reader:${tabId}`].session.mode, 'bilingual');
   await click('关闭段落双语');
-  await shown('开启段落双语');
+  await until(() => evaluate(`!${modeButton('bilingual')}.disabled && !${modeButton('bilingual')}.hasAttribute('aria-pressed')`));
   await checkModeSwitchWorker({dispatch, request, session, tabId, tab, calls, until});
   assert.equal(tab.selectionId, selectionId);
   await request({type: 'reset'});
   tabs.delete(tabId);
-  console.log('Built Popup switched range and mode with labels and the keyboard, retried, and restored independently of selection.');
+  console.log('Built Popup switched range and 1-click modes with buttons and the keyboard, retried, and restored independently of selection.');
 }
 
 async function checkModeSwitchWorker({dispatch, request, session, tabId, tab, calls, until}) {
@@ -167,11 +163,12 @@ async function checkReplacementBrowser({page, evaluate, until, build}) {
   const setParagraph = (id, value) => evaluate(`document.getElementById(${JSON.stringify(id)}).firstChild.data = ${JSON.stringify(value)}`);
   const appendParagraph = (id, value) => evaluate(`document.querySelector('main').insertAdjacentHTML('beforeend',
     ${JSON.stringify(`<p id="${id}">${value}</p>`)})`);
-  const picker = "readerControl('.reader-mode-field input[type=range]')";
+  const picker = "readerControl('.reader-mode-field')";
+  const activeModeBtn = "readerControl('.reader-mode-field [data-active-mode=\"true\"]')";
   const switchMode = (mode) => moveModeSlider(page, evaluate, picker, mode);
   const assertModeControls = async (mode) => {
     const variant = mode === 'replace' ? '.replacement-controls' : '.toolbar';
-    assert(await evaluate(`readerShadows().length === 1 && readerControl('${variant} .reader-mode-field input[type=range]')?.getAttribute('aria-valuetext') === '${mode === 'replace' ? '原位翻译' : '双栏对照'}'`));
+    assert(await evaluate(`readerShadows().length === 1 && readerControl('${variant} .reader-mode-field [data-active-mode="true"]')?.textContent === '${mode === 'replace' ? '原位翻译' : '双栏对照'}'`));
   };
   const assertOriginalLayout = async () => assert(await evaluate(`
     getComputedStyle(document.body).position === 'static' && document.body.getBoundingClientRect().width > innerWidth * .9 &&
@@ -185,7 +182,7 @@ async function checkReplacementBrowser({page, evaluate, until, build}) {
   await assertOriginalLayout();
   await assertModeControls('replace');
   await switchMode('dual');
-  await until(() => evaluate(`readerControl('.mode-switch-error[role=status]')?.textContent.includes('960')`));
+  await until(() => evaluate(`readerControl('.mode-switch-error[role=alert]')?.textContent.includes('960')`));
   assert.equal((await command('state')).mode, 'replace');
   assert.equal(await evaluate('replacementSwitches.length'), 0);
   await assertModeControls('replace');
@@ -257,12 +254,12 @@ async function checkReplacementBrowser({page, evaluate, until, build}) {
   await state('ready', 'dual');
   await assertModeControls('dual');
   assert(await evaluate('checkOriginalNodes() && checkOriginalText()'));
-  assert(await evaluate(`readerShadows()[0].activeElement === ${picker}`));
+  assert(await evaluate(`readerShadows()[0].activeElement === ${activeModeBtn}`));
   await page('Input.dispatchKeyEvent', {type: 'keyDown', ...arrowRight});
   await page('Input.dispatchKeyEvent', {type: 'keyUp', ...arrowRight});
   await state('ready');
   await assertModeControls('replace');
-  assert(await evaluate(`readerShadows()[0].activeElement === ${picker}`));
+  assert(await evaluate(`readerShadows()[0].activeElement === ${activeModeBtn}`));
   await assertOriginalLayout();
   assert.equal(await content('#mixed'), '  译 Read 译 the guide 译 with 译 care 译 and loadItem("Inline code example").  ');
   const switches = await evaluate('replacementSwitches');

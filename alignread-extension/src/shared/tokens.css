@@ -1,0 +1,108 @@
+:root, :host {
+  color-scheme: light dark;
+
+  --bg: #f6f8f7;
+  --surface: #ffffff;
+  --surface-muted: #eff3f1;
+  --surface-hover: #e8eeeb;
+  --ink: #18221e;
+  --muted: #56635d;
+
+  --accent: #1d6b52;
+  --accent-strong: #15533f;
+  --accent-soft: #e6f2ed;
+  --on-accent: #ffffff;
+  --focus: #1d6b52;
+
+  --border: #d5dcd8;
+  --border-strong: #94a29b;
+
+  --success: #186a4b;
+  --success-soft: #e6f4ee;
+  --warning: #9a5b13;
+  --warning-soft: #fef4e6;
+  --danger: #c9352b;
+  --danger-soft: #fdeceb;
+
+  --highlight-bg: #fceba6;
+  --highlight-border: #c28b16;
+  --highlight-ink: #18221e;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  --shadow-sm: 0 1px 2px rgb(16 28 22 / 0.06);
+  --shadow-pop: 0 8px 24px rgb(16 28 22 / 0.14);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]), :host(:not([data-theme="light"])) {
+    --bg: #121715;
+    --surface: #1a211e;
+    --surface-muted: #232c28;
+    --surface-hover: #2b3631;
+    --ink: #e7ece9;
+    --muted: #9ba8a2;
+
+    --accent: #42be92;
+    --accent-strong: #58cca3;
+    --accent-soft: #17362b;
+    --on-accent: #072118;
+    --focus: #42be92;
+
+    --border: #2e3a35;
+    --border-strong: #4e5e57;
+
+    --success: #4cc998;
+    --success-soft: #143328;
+    --warning: #f0ad4e;
+    --warning-soft: #332512;
+    --danger: #f26b63;
+    --danger-soft: #381918;
+
+    --highlight-bg: #4a3b10;
+    --highlight-border: #d9a528;
+    --highlight-ink: #f7f2df;
+
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.28);
+    --shadow-pop: 0 10px 28px rgb(0 0 0 / 0.48);
+  }
+}
+
+:root[data-theme="dark"], :host([data-theme="dark"]) {
+  color-scheme: dark;
+  --bg: #121715;
+  --surface: #1a211e;
+  --surface-muted: #232c28;
+  --surface-hover: #2b3631;
+  --ink: #e7ece9;
+  --muted: #9ba8a2;
+
+  --accent: #42be92;
+  --accent-strong: #58cca3;
+  --accent-soft: #17362b;
+  --on-accent: #072118;
+  --focus: #42be92;
+
+  --border: #2e3a35;
+  --border-strong: #4e5e57;
+
+  --success: #4cc998;
+  --success-soft: #143328;
+  --warning: #f0ad4e;
+  --warning-soft: #332512;
+  --danger: #f26b63;
+  --danger-soft: #381918;
+
+  --highlight-bg: #4a3b10;
+  --highlight-border: #d9a528;
+  --highlight-ink: #f7f2df;
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.28);
+  --shadow-pop: 0 10px 28px rgb(0 0 0 / 0.48);
+}
+
+:root[data-theme="light"], :host([data-theme="light"]) {
+  color-scheme: light;
+}

@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { browser } from 'wxt/browser';
+import { detectPageTheme } from '../../shared/page-theme';
 import {
   clampRatio, errors, failure, success, type ErrorCode, type ReaderRequest, type ReaderState, type Result, type Session,
 } from '../../shared/reader-messages';
@@ -50,6 +51,7 @@ export function startReader(session: Session, afterClose: (error?: ErrorCode) =>
   let sync = session.syncScroll;
   let hover = session.highlight;
   let article: Article | undefined;
+  let baseFontSize = 16;
   const modeSwitch = createModeSwitch(session, lifecycle.signal, render, (mode) => {
     if (article && !article.blocks.some(({ pieces }) => pieces.some(piece =>
       piece.comment ? mode === 'replace' && session.replaceComments : piece.translate))) return 'no-text';
@@ -126,7 +128,7 @@ export function startReader(session: Session, afterClose: (error?: ErrorCode) =>
     if (lifecycle.signal.aborted) return;
     flushSync(() => root.render(<ReaderPanel
       session={session} state={state()} nodes={article?.nodes ?? []}
-      ratio={ratio} sync={sync} hover={hover} targets={targets}
+      ratio={ratio} sync={sync} hover={hover} baseFontSize={baseFontSize} targets={targets}
       captureScroll={(element) => { scroll = element; }}
       show={translation.show}
       status={translation.status}
@@ -293,6 +295,7 @@ export function startReader(session: Session, afterClose: (error?: ErrorCode) =>
       prepareSentenceRanges(result.blocks, session.source);
       identity.reconcile(result, article);
       article = result;
+      baseFontSize = measureBaseFontSize(result);
       translation.replace(result.blocks, href);
       render();
       align(result);
@@ -321,17 +324,29 @@ function validSources(article: Article) {
     Array.from(block.snapshots).every(([node, text]) => node.isConnected && node.data === text));
 }
 
+function measureBaseFontSize(article: Article): number {
+  const sample = article.blocks.find((block) => block.tag === 'p' || block.tag === 'span')?.source ?? article.scope;
+  const parsed = Number.parseFloat(getComputedStyle(sample).fontSize);
+  return Number.isFinite(parsed) ? Math.round(Math.min(20, Math.max(16, parsed))) : 16;
+}
+
 function showNotice(error: ErrorCode) {
   dismissNotice?.();
+  const dark = detectPageTheme() === 'dark' ||
+    (detectPageTheme() === undefined && window.matchMedia('(prefers-color-scheme: dark)').matches);
   const notice = document.createElement('div');
-  notice.setAttribute('role', 'status');
+  notice.setAttribute('role', 'alert');
   notice.setAttribute('data-alignread-host', '');
   notice.textContent = errors[error];
   notice.style.setProperty('all', 'initial', 'important');
   for (const [name, value] of Object.entries({
     position: 'fixed', top: '12px', right: '12px', 'z-index': '2147483647',
-    display: 'block', padding: '10px 14px', background: '#fff', color: '#273b31',
-    border: '1px solid #8e9e91', 'border-radius': '6px', font: '14px system-ui, sans-serif',
+    display: 'block', padding: '10px 14px',
+    background: dark ? '#381918' : '#fdeceb',
+    color: dark ? '#f26b63' : '#c9352b',
+    border: `1px solid ${dark ? '#f26b63' : '#c9352b'}`,
+    'border-radius': '10px', font: '500 13px/1.45 system-ui, sans-serif',
+    'box-shadow': dark ? '0 8px 24px rgb(0 0 0 / 0.45)' : '0 8px 24px rgb(16 28 22 / 0.14)',
     'max-width': 'calc(100vw - 24px)', 'pointer-events': 'none',
   })) notice.style.setProperty(name, value, 'important');
   document.documentElement.append(notice);

@@ -4,6 +4,8 @@ import {
 import type { ProviderStatus } from '../../src/shared/reader-messages';
 
 export type AiDraft = AiCredentials & { authorized: boolean };
+export type FeedbackTone = 'success' | 'error';
+export type FormFeedback = { text: string; tone: FeedbackTone };
 
 type Props = {
   provider: AiProviderId;
@@ -11,17 +13,19 @@ type Props = {
   saved: AiSettings | null;
   status: ProviderStatus;
   busy: boolean;
-  feedback: string;
+  feedback?: FormFeedback;
   onChange: (draft: AiDraft) => void;
-  onSave: (clear?: boolean) => void;
-  onTest: () => void;
+  onSave: () => void;
+  onClear: () => void;
+  onTest: (edited: boolean) => void;
 };
 
-export function AiProviderForm({ provider, draft, saved, status, busy, feedback, onChange, onSave, onTest }: Props) {
+export function AiProviderForm({ provider, draft, saved, status, busy, feedback, onChange, onSave, onClear, onTest }: Props) {
   const { label, endpoint, regions, modelLabel = '模型名称' } = aiProviderDefinition(provider);
   const fields = parseAiSettings(provider, draft);
   const canReuseKey = saved !== null && fields?.endpoint === saved.endpoint;
   const edited = !canReuseKey || fields?.model !== saved?.model || Boolean(draft.apiKey) || draft.authorized !== status.consent;
+
   return <form aria-label={label} onSubmit={(event) => { event.preventDefault(); onSave(); }}>
     {regions ? <label className="field">服务地区
       <select name="endpoint" value={draft.endpoint} disabled={busy}
@@ -45,15 +49,15 @@ export function AiProviderForm({ provider, draft, saved, status, busy, feedback,
     </label>
     <label className="check"><input type="checkbox" checked={draft.authorized} disabled={busy}
       onChange={(event) => onChange({ ...draft, authorized: event.target.checked })} />
-      <span>我同意将待译文字和语言参数发送给{provider === 'ai' ? '此 AI 服务' : ` ${label}`}。</span>
+      <span>同意将待译文字和语言参数发送给{provider === 'ai' ? '此 AI 服务' : ` ${label}`}</span>
     </label>
     <div className="actions">
-      <button className="primary" type="submit" disabled={busy}>保存{provider === 'ai' ? ' AI ' : ` ${label} `}设置</button>
-      <button type="button" disabled={busy || edited || !status.configured || !status.consent || !status.hostPermission}
-        onClick={onTest}>测试连接</button>
-      {status.configured && <button className="quiet destructive" type="button" disabled={busy}
-        onClick={() => onSave(true)}>清除配置</button>}
+      <button className="primary" type="submit" disabled={busy}>保存</button>
+      <button type="button" className="test-connection" disabled={busy} onClick={() => onTest(edited)}>测试连接</button>
+      {status.configured && <button className="quiet destructive" type="button" disabled={busy} onClick={onClear}>清除配置</button>}
     </div>
-    <p className="feedback" role="status">{feedback}</p>
+    <p className="feedback" data-tone={feedback?.tone} role={feedback?.tone === 'error' ? 'alert' : 'status'}>
+      {feedback?.text ?? ''}
+    </p>
   </form>;
 }

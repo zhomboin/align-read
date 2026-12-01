@@ -1,3 +1,4 @@
+import { applyHostTheme } from '../shared/page-theme';
 import { errors, type ErrorCode, type Language } from '../shared/reader-messages';
 import css from './paragraph-feedback.css?inline';
 
@@ -8,6 +9,7 @@ export function createParagraphFeedback(target: Language) {
   host.setAttribute('data-alignread-paragraph', '');
   host.translate = false;
   host.style.setProperty('display', 'block', 'important');
+  applyHostTheme(host);
   const shadow = host.attachShadow({ mode: 'closed' });
   if (!sheet) {
     sheet = new CSSStyleSheet();
@@ -30,6 +32,7 @@ export function createParagraphFeedback(target: Language) {
   shadow.append(wrapper);
 
   function show(state: 'queued' | 'loading' | 'done' | 'error', text: string, canRetry = false) {
+    applyHostTheme(host);
     wrapper.dataset.state = state;
     status.lang = state === 'done' ? target : 'zh-CN';
     status.textContent = text;

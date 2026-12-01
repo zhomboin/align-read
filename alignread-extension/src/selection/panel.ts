@@ -1,3 +1,4 @@
+import { applyHostTheme } from '../shared/page-theme';
 import { LANGUAGES } from '../shared/reader-messages';
 import type { SelectionSession } from '../shared/selection-messages';
 import css from './panel.css?inline';
@@ -61,6 +62,7 @@ export function createPanel(session: SelectionSession) {
   });
 
   function position(range: Range | undefined, open: boolean) {
+    applyHostTheme(host);
     const rect = range && Array.from(range.getClientRects()).reverse().find(({ top, bottom, left, right, width, height }) =>
       width > 0 && height > 0 && bottom > 0 && top < innerHeight && right > 0 && left < innerWidth);
     trigger.hidden = !rect || open;
@@ -69,7 +71,7 @@ export function createPanel(session: SelectionSession) {
     if (!rect) return;
 
     const node = open ? card : trigger;
-    const gap = 7;
+    const gap = 8;
     const width = node.offsetWidth;
     const height = node.offsetHeight;
     const left = Math.max(gap, Math.min(rect.right - (open ? 20 : width), innerWidth - width - gap));
@@ -80,17 +82,23 @@ export function createPanel(session: SelectionSession) {
     node.style.top = `${Math.max(gap, Math.min(top, innerHeight - height - gap))}px`;
   }
 
-  function render(original: string, translation: string, message: string, canRetry: boolean) {
+  function render(original: string, translation: string, message: string, canRetry: boolean, isError = false, copied = false) {
     source.textContent = original;
     source.hidden = !original;
     result.textContent = translation;
     result.hidden = !translation;
     status.textContent = message;
+    if (isError) status.dataset.error = 'true';
+    else delete status.dataset.error;
+    status.setAttribute('role', isError ? 'alert' : 'status');
     retry.hidden = !canRetry;
     copy.hidden = !translation;
+    copy.textContent = copied ? '✓ 已复制' : '复制';
+    if (copied) copy.dataset.copied = 'true';
+    else delete copy.dataset.copied;
     actions.hidden = !canRetry && !translation;
   }
 
   position(undefined, false);
-  return { host, shadow, trigger, close, retry, copy, position, render };
+  return { host, shadow, card, trigger, close, retry, copy, position, render };
 }

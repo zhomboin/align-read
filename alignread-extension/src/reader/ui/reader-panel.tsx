@@ -1,16 +1,20 @@
-import { createElement, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import {
+  createElement, useMemo, useState,
+  type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
+} from 'react';
 import { errors, LANGUAGES, LIMITS, type ReaderState, type Session } from '../../shared/reader-messages';
+import { readerSelection, selectedSentence } from '../alignment/sentences';
+import { displayComment } from '../extraction/code-comments';
 import type { Piece, ReadingNode } from '../extraction/document';
 import type { BlockStatus } from '../session/translation';
+import { MathView } from './math-view';
 import { ReaderModeControl, type ReaderModeSwitch } from './reader-mode-controls';
 import { ReaderProgress } from './reader-progress';
-import { readerSelection, selectedSentence } from '../alignment/sentences';
-import { MathView } from './math-view';
-import { displayComment } from '../extraction/code-comments';
 
 type Props = {
   session: Session; state: ReaderState; nodes: ReadingNode[];
   ratio: number; sync: boolean; hover: boolean;
+  baseFontSize: number;
   targets: Map<string, HTMLElement>;
   captureScroll: (element: HTMLElement | null) => void;
   show: (id: string, text: string) => string; status: (id: string) => BlockStatus;
@@ -21,8 +25,22 @@ type Props = {
   modeSwitch: ReaderModeSwitch;
 };
 
+function collectBlockIds(nodes: ReadingNode[], list: string[] = []): string[] {
+  for (const node of nodes) {
+    if ('children' in node) collectBlockIds(node.children, list);
+    else if (node.tag !== 'hr' && node.tag !== 'image') list.push(node.id);
+  }
+  return list;
+}
+
 export function ReaderPanel(props: Props) {
-  const { session, state, sync, hover, ratio, modeSwitch } = props;
+  const { session, state, sync, hover, ratio, modeSwitch, baseFontSize } = props;
+  const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
+  const blockIds = useMemo(() => collectBlockIds(props.nodes), [props.nodes]);
+  const activeTabBlockId = useMemo(() => {
+    if (focusedBlockId && blockIds.includes(focusedBlockId)) return focusedBlockId;
+    return blockIds[0] ?? null;
+  }, [blockIds, focusedBlockId]);
 
   function locateSelection(scroll: HTMLElement) {
     const selected = selectedSentence(scroll, session.target);
@@ -33,6 +51,36 @@ export function ReaderPanel(props: Props) {
     if (event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
   }
+
+  function handleScrollKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!(event.target instanceof HTMLElement)) return;
+    const id = event.target.dataset.readerBlock;
+    if (!id) return;
+
+    if (event.key === 'Enter' && !event.repeat && !event.shiftKey &&
+        readerSelection(event.currentTarget)?.isCollapsed !== false) {
+      event.preventDefault();
+      props.locate(id);
+      return;
+    }
+
+    if (!event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      const blocks = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[data-reader-block]'));
+      const currentIndex = blocks.indexOf(event.target);
+      if (currentIndex === -1) return;
+      const next = blocks[currentIndex + (event.key === 'ArrowDown' ? 1 : -1)];
+      if (next) {
+        event.preventDefault();
+        setFocusedBlockId(next.dataset.readerBlock ?? null);
+        next.focus();
+      }
+    }
+  }
+
+  const articleStyle: CSSProperties & { '--article-font-size': string } = {
+    '--article-font-size': `${baseFontSize}px`,
+  };
 
   return (
     <section className={'panel' + (!props.nodes.length ? ' preparing' : '')} aria-label="AlignRead 双栏阅读">
@@ -52,33 +100,39 @@ export function ReaderPanel(props: Props) {
           props.setRatio(ratio + (event.key === 'ArrowLeft' ? -.02 : .02), true);
         }} />}
       <header className="toolbar">
-        <div className="heading">
-          <div>
-            <h1>译文</h1>
-            <p>{session.source === 'auto' ? '自动检测' : LANGUAGES[session.source]} → {LANGUAGES[session.target]}</p>
-          </div>
-          <button type="button" disabled={modeSwitch.pending} onClick={props.close}>关闭</button>
-        </div>
         <div className="controls" aria-busy={modeSwitch.pending}>
+          <span className="lang-pair">
+            {session.source === 'auto' ? '自动检测' : LANGUAGES[session.source]} → {LANGUAGES[session.target]}
+          </span>
           <ReaderModeControl mode="dual" modeSwitch={modeSwitch} />
-          {props.nodes.length > 0 && <>
-            <button type="button" disabled={modeSwitch.pending} aria-pressed={sync} onClick={props.toggleSync}>同步滚动</button>
-            <button type="button" disabled={modeSwitch.pending} aria-pressed={hover} onClick={props.toggleHover}>悬停高亮</button>
-            {!state.error && (state.status === 'translating' || state.status === 'paused' || state.done + state.failed < state.total) && <button type="button"
-              disabled={modeSwitch.pending} onClick={props.togglePause}>
-              {state.status === 'paused' ? '继续' : '暂停'}
-            </button>}
-            {(state.failed > 0 || state.error === 'timeout') && <button type="button" disabled={modeSwitch.pending} onClick={() => props.retry()}>
-              重试失败项
-            </button>}
-          </>}
+          <div className="toolbar-actions">
+            {props.nodes.length > 0 && <>
+              <button type="button" disabled={modeSwitch.pending} aria-pressed={sync} onClick={props.toggleSync}>同步滚动</button>
+              <button type="button" disabled={modeSwitch.pending} aria-pressed={hover} onClick={props.toggleHover}>悬停高亮</button>
+              {!state.error && (state.status === 'translating' || state.status === 'paused' || state.done + state.failed < state.total) && (
+                <button type="button" disabled={modeSwitch.pending} onClick={props.togglePause}>
+                  {state.status === 'paused' ? '继续' : '暂停'}
+                </button>
+              )}
+              {(state.failed > 0 || state.error === 'timeout') && (
+                <button type="button" className="retry-all" disabled={modeSwitch.pending} onClick={() => props.retry()}>
+                  重试失败项
+                </button>
+              )}
+            </>}
+            <button type="button" className="close-btn" disabled={modeSwitch.pending} onClick={props.close}>关闭</button>
+          </div>
         </div>
-        {modeSwitch.error && <p className="mode-switch-error" role="status">{errors[modeSwitch.error]}</p>}
-        <ReaderProgress state={state} />
+        {modeSwitch.error && <p className="mode-switch-error" role="alert">{errors[modeSwitch.error]}</p>}
+        <ReaderProgress state={state} collapseOnReady />
       </header>
       <div className="scroll" ref={props.captureScroll} tabIndex={0}
-        onPointerUp={event => { if (event.button === 0) locateSelection(event.currentTarget); }}
-        onKeyUp={event => { if (event.shiftKey) locateSelection(event.currentTarget); }}
+        onFocus={(event) => {
+          const id = blockId(event.target);
+          if (id) setFocusedBlockId(id);
+        }}
+        onPointerUp={(event) => { if (event.button === 0) locateSelection(event.currentTarget); }}
+        onKeyUp={(event) => { if (event.shiftKey) locateSelection(event.currentTarget); }}
         onPointerOver={(event) => props.onHover(blockId(event.target))}
         onPointerOut={(event) => {
           if (blockId(event.target) !== blockId(event.relatedTarget)) props.onHover(blockId(event.relatedTarget));
@@ -86,22 +140,16 @@ export function ReaderPanel(props: Props) {
         onClick={(event) => {
           if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey ||
               event.metaKey || event.shiftKey || !(event.target instanceof Element) ||
-            event.target.closest('a,button') || readerSelection(event.currentTarget)?.isCollapsed === false) return;
+              event.target.closest('a,button') || readerSelection(event.currentTarget)?.isCollapsed === false) return;
           const id = blockId(event.target);
-          if (id) props.locate(id);
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' || event.defaultPrevented || event.repeat ||
-              event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-            !(event.target instanceof HTMLElement) || readerSelection(event.currentTarget)?.isCollapsed === false) return;
-          const id = event.target.dataset.readerBlock;
           if (id) {
-            event.preventDefault();
+            setFocusedBlockId(id);
             props.locate(id);
           }
-        }}>
-        <article lang={session.target} className={hasColumns(props.nodes) ? 'with-sidebar' : undefined}>
-          {props.nodes.map((node, index) => nodeView(node, props, index))}
+        }}
+        onKeyDown={handleScrollKeyDown}>
+        <article lang={session.target} style={articleStyle} className={hasColumns(props.nodes) ? 'with-sidebar' : undefined}>
+          {props.nodes.map((node, index) => nodeView(node, props, activeTabBlockId, index))}
         </article>
       </div>
     </section>
@@ -116,7 +164,7 @@ function hasColumns(nodes: ReadingNode[]): boolean {
   return nodes.some((node) => 'children' in node && (node.side !== undefined || hasColumns(node.children)));
 }
 
-function nodeView(node: ReadingNode, props: Props, key: number): ReactNode {
+function nodeView(node: ReadingNode, props: Props, activeTabBlockId: string | null, key: number): ReactNode {
   if ('children' in node) {
     const compactRow = node.compactRow;
     const style: CSSProperties & { '--reading-list-width'?: string } = {
@@ -148,7 +196,7 @@ function nodeView(node: ReadingNode, props: Props, key: number): ReactNode {
       'data-reading-surface': Boolean(node.surface) || undefined,
       'data-reading-code-cell': node.codeCell,
       style,
-    }, node.children.map((child, index) => nodeView(child, props, index)));
+    }, node.children.map((child, index) => nodeView(child, props, activeTabBlockId, index)));
     return node.tag === 'table'
       ? <div key={key} className="table-scroll" tabIndex={0} role="region" aria-label="表格">{content}</div>
       : content;
@@ -162,7 +210,8 @@ function nodeView(node: ReadingNode, props: Props, key: number): ReactNode {
   const state = props.status(node.id);
   const attributes = {
     key: node.id, 'data-reader-block': node.id, 'data-state': state,
-    tabIndex: 0, 'aria-keyshortcuts': 'Enter',
+    tabIndex: node.id === activeTabBlockId ? 0 : -1,
+    'aria-keyshortcuts': 'Enter',
     'data-reading-summary': node.tag === 'summary' || undefined,
     style: { ...node.inlineAppearance, whiteSpace: node.whiteSpace },
     ref: (element: HTMLElement | null) => {
@@ -170,7 +219,7 @@ function nodeView(node: ReadingNode, props: Props, key: number): ReactNode {
       else props.targets.delete(node.id);
     },
   };
-  const children = node.pieces.map(piece =>
+  const children = node.pieces.map((piece) =>
     pieceView(piece, props.show(piece.id, piece.text), Boolean(piece.sentence && state === 'done')));
   if (node.tag !== 'pre' && state === 'failed') children.push(
     <button key="retry" type="button" className="retry" onClick={() => props.retry(node.id)}>重试</button>);

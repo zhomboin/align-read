@@ -40,6 +40,16 @@ export default defineConfig({
       128: 'icons/128.png',
     },
     permissions: ['activeTab', 'scripting', 'storage', 'sidePanel'],
+    commands: {
+      'toggle-dual': {
+        suggested_key: { default: 'Alt+D' },
+        description: '开启或关闭双栏对照翻译',
+      },
+      'toggle-selection': {
+        suggested_key: { default: 'Alt+S' },
+        description: '开启或关闭选词翻译',
+      },
+    },
     host_permissions: ['file:///*'],
     optional_host_permissions: [TRANSLATION_PROVIDERS.google.origin, TRANSLATION_PROVIDERS.youdao.origin, AI_HOST_PERMISSION],
     minimum_chrome_version: '116',
