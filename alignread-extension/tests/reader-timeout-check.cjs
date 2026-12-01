@@ -60,6 +60,15 @@ async function checkReaderTimeout({ evaluate, until, replaceFixture, startLayout
   try {
     await evaluate('document.querySelector("main").insertAdjacentHTML("beforeend","<p>Pending text</p>")');
     const id = await until(() => evaluate('delayed.batches[0]?.id'));
+    await evaluate(`{
+      const pending = document.querySelector('main p:last-child');
+      pending.replaceWith(pending.cloneNode(true), pending.cloneNode(true));
+    }`);
+    await until(async () => (await readerState()).total === 3);
+    await evaluate('document.querySelector("main p:last-child").remove()');
+    await until(async () => (await readerState()).total === 2);
+    assert.deepEqual(await evaluate('delayed.cancelled'), []);
+    assert.equal(await evaluate('delayed.batches.length'), 1);
     const progress = (sessionId, batchId) => evaluate('readerCommand(' + JSON.stringify({
       type: 'reader:batch-progress', sessionId, batchId,
     }) + ')');

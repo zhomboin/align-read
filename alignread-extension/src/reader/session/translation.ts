@@ -68,6 +68,8 @@ export function createTranslation(session: Session, signal: AbortSignal, update:
         for (const piece of block.pieces) {
           if (!piece.translate || !piece.text.trim()) continue;
           const chunks = previousTexts.get(piece.id) ?? splitText(piece.text.trim()).map((text, index): Part => {
+            const requested = inFlight?.parts.get(text)?.[0];
+            if (requested) return requested;
             const translated = lastVisit?.get(text) ?? otherMode?.get(text) ?? cache.get(text);
             if (translated !== undefined) remember(text, translated);
             return { id: piece.id + '-' + index, text, translated, reuseEpoch: translated === undefined ? undefined : cacheEpoch };
@@ -85,8 +87,8 @@ export function createTranslation(session: Session, signal: AbortSignal, update:
     if (blocks.length) lastVisit = undefined;
     if (error && ![...activeParts].some(part => error === 'timeout'
       ? part.translated === undefined : part.error === error)) error = undefined;
-    // A batch that still references retired text cannot hold up the newly visible view.
-    if (inFlight && [...inFlight.parts.values()].some((parts) => parts.some((part) => !activeParts.has(part)))) {
+    // 只有某项待译文字完全离开当前页面，才需要取消正在处理的批次。
+    if (inFlight && [...inFlight.parts.values()].some((parts) => parts.every((part) => !activeParts.has(part)))) {
       cancelInFlight();
     }
     held = false;
