@@ -102,7 +102,7 @@ async function checkReaderTimeout({ evaluate, until, replaceFixture, startLayout
     await until(() => evaluate('delayed.batches.length === 4'));
     const nextDeadline = await evaluate('delayed.timer()');
     assert.equal(nextDeadline.length, 1);
-    assert.notDeepEqual(nextDeadline, previousDeadline);
+    assert.deepEqual(nextDeadline, previousDeadline);
     await evaluate('document.querySelector("main p").textContent = "Unacknowledged cancellation"');
     await until(() => evaluate('delayed.cancelled.includes(delayed.batches[3].id)'));
     await evaluate('delayed.expire()');

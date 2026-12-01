@@ -282,7 +282,7 @@ export function createTranslation(session: Session, signal: AbortSignal, update:
     canceling = batch.id;
     void requestCancel(batch.id).then(() => {
       if (canceling !== batch.id) return;
-      clearResponseTimer();
+      // 动态网页可能反复替换批次，取消回执不能延长无翻译进展的等待时间。
       canceling = undefined;
       run();
     });
