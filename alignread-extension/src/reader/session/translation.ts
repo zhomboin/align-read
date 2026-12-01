@@ -17,6 +17,7 @@ export type ModeTranslations = {
 export type BlockStatus = 'pending' | 'failed' | 'done';
 const pauseOn = new Set<ErrorCode>(['authentication', 'quota', 'unsupported-language', 'rate-limit', 'ai-endpoint',
   'consent-required', 'not-configured', 'sensitive-site', 'stale', 'unavailable', 'network', 'timeout', 'ai-connect-timeout']);
+const responseTimeoutMs = 30_000;
 let batchNumber = 0;
 
 export function createTranslation(session: Session, signal: AbortSignal, update: () => void,
@@ -32,7 +33,8 @@ export function createTranslation(session: Session, signal: AbortSignal, update:
   let cacheEpoch = 0;
   let paused = false;
   let held = true;
-  let canceling = false;
+  let canceling: string | undefined;
+  let responseTimer = 0;
   let timer = 0;
   let pageUrl = session.pageUrl ?? '';
   let error: ErrorCode | undefined;
@@ -66,6 +68,8 @@ export function createTranslation(session: Session, signal: AbortSignal, update:
         for (const piece of block.pieces) {
           if (!piece.translate || !piece.text.trim()) continue;
           const chunks = previousTexts.get(piece.id) ?? splitText(piece.text.trim()).map((text, index): Part => {
+            const requested = inFlight?.parts.get(text)?.[0];
+            if (requested) return requested;
             const translated = lastVisit?.get(text) ?? otherMode?.get(text) ?? cache.get(text);
             if (translated !== undefined) remember(text, translated);
             return { id: piece.id + '-' + index, text, translated, reuseEpoch: translated === undefined ? undefined : cacheEpoch };
@@ -81,9 +85,10 @@ export function createTranslation(session: Session, signal: AbortSignal, update:
     }
 
     if (blocks.length) lastVisit = undefined;
-    if (error && ![...activeParts].some((part) => part.error === error)) error = undefined;
-    // A batch that still references retired text cannot hold up the newly visible view.
-    if (inFlight && [...inFlight.parts.values()].some((parts) => parts.some((part) => !activeParts.has(part)))) {
+    if (error && ![...activeParts].some(part => error === 'timeout'
+      ? part.translated === undefined : part.error === error)) error = undefined;
+    // 只有某项待译文字完全离开当前页面，才需要取消正在处理的批次。
+    if (inFlight && [...inFlight.parts.values()].some((parts) => parts.every((part) => !activeParts.has(part)))) {
       cancelInFlight();
     }
     held = false;
@@ -171,8 +176,40 @@ export function createTranslation(session: Session, signal: AbortSignal, update:
     cacheBytes += bytes;
   }
 
+  function clearResponseTimer() {
+    clearTimeout(responseTimer);
+    responseTimer = 0;
+  }
+
+  function watchResponse() {
+    if (responseTimer) return;
+    responseTimer = window.setTimeout(() => {
+      responseTimer = 0;
+      const batch = inFlight;
+      inFlight = undefined;
+      canceling = undefined;
+      if (batch && batch.result === undefined) void requestCancel(batch.id);
+      const waiting = batch ? [...batch.parts.values()].flat().filter(part => activeParts.has(part)) : [];
+      const pending = (waiting.length ? waiting : [...activeParts]).filter(part => !part.error && part.translated === undefined);
+      if (!pending.length) return;
+      for (const part of pending) part.error = 'timeout';
+      error = 'timeout';
+      update();
+    }, responseTimeoutMs);
+  }
+
+  function batchProgress(batchId: string) {
+    if (inFlight?.id !== batchId || inFlight.result !== undefined) return;
+    clearResponseTimer();
+    watchResponse();
+  }
+
   function run() {
-    if (signal.aborted || held || canceling) return;
+    if (signal.aborted || held) return;
+    if (canceling) {
+      if (!paused && !error && activeParts.size) watchResponse();
+      return;
+    }
     if (inFlight) {
       if (inFlight.result !== undefined) settle(inFlight, inFlight.result);
       return;
@@ -181,12 +218,14 @@ export function createTranslation(session: Session, signal: AbortSignal, update:
 
     const parts = next();
     if (!parts.size) {
+      clearResponseTimer();
       update();
       return;
     }
     const id = String(++batchNumber);
     const items = [...parts].map(([text, [part]]) => ({ id: part!.id, text }));
     inFlight = { id, parts, cacheEpoch };
+    watchResponse();
     void sendBatch({ type: 'batch', sessionId: session.id, batchId: id, pageUrl, items });
   }
 
@@ -198,12 +237,14 @@ export function createTranslation(session: Session, signal: AbortSignal, update:
       result = failure('unavailable');
     }
     if (signal.aborted || inFlight?.id !== message.batchId) return;
+    clearResponseTimer();
     inFlight.result = result;
     run();
   }
 
   function settle(batch: Batch, result: Result<BatchResult> | null) {
     inFlight = undefined;
+    clearResponseTimer();
     const translated = result?.ok && result.value.id === batch.id
       ? new Map(result.value.items.map((item) => [item.id, item.text])) : null;
     const reason = result && !result.ok ? result.error : 'invalid-response';
@@ -240,18 +281,20 @@ export function createTranslation(session: Session, signal: AbortSignal, update:
     const batch = inFlight;
     inFlight = undefined;
     if (!batch || batch.result !== undefined) return;
-    canceling = true;
-    void cancel(batch.id);
+    canceling = batch.id;
+    void requestCancel(batch.id).then(() => {
+      if (canceling !== batch.id) return;
+      // 动态网页可能反复替换批次，取消回执不能延长无翻译进展的等待时间。
+      canceling = undefined;
+      run();
+    });
   }
 
-  async function cancel(batchId: string) {
+  async function requestCancel(batchId: string) {
     try {
       await browser.runtime.sendMessage({ type: 'cancel', sessionId: session.id, batchId } satisfies ReaderRequest);
     } catch {
       // A torn-down Worker may no longer have the job.
-    } finally {
-      canceling = false;
-      run();
     }
   }
 
@@ -270,6 +313,7 @@ export function createTranslation(session: Session, signal: AbortSignal, update:
   }
 
   function resetPage() {
+    clearResponseTimer();
     refreshAddress();
     activeParts.clear();
     work.clear();
@@ -291,6 +335,7 @@ export function createTranslation(session: Session, signal: AbortSignal, update:
   }
 
   signal.addEventListener('abort', () => {
+    clearResponseTimer();
     hold();
     inFlight = undefined;
     activeParts.clear();
@@ -301,7 +346,7 @@ export function createTranslation(session: Session, signal: AbortSignal, update:
 
   return {
     blockError(id: string) { return work.get(id)?.parts.find(part => part.error)?.error; },
-    state, status, show, run, retry, hold, replace, refreshAddress, resetPage, translationsForMode,
+    state, status, show, run, retry, batchProgress, hold, replace, refreshAddress, resetPage, translationsForMode,
     pause() { paused = true; update(); },
     resume() { if (error) retry(); else { paused = false; update(); run(); } },
     clearCache(disable = false) {

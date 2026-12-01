@@ -1,8 +1,8 @@
 import { isRecord, type ErrorCode } from '../../shared/reader-messages';
 import { readChatStream } from './chat-stream';
 
-export function readMiniMaxStream(response: Response, receivedBytes: () => void) {
-  return readChatStream(response, receivedBytes, miniMaxError);
+export function readMiniMaxStream(response: Response, receivedBytes: () => void, onProgress?: () => void) {
+  return readChatStream(response, receivedBytes, onProgress, miniMaxError);
 }
 
 export function miniMaxError(data: unknown): ErrorCode | undefined {

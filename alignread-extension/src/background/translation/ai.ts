@@ -53,7 +53,7 @@ export const ai: TranslationProvider<AiCredentials & { provider: AiProviderId }>
       if (!response.ok) return failure('provider-error');
       if (stream) resetIdleTimer();
       const data: unknown = stream && response.headers.get('Content-Type')?.toLowerCase().includes('text/event-stream')
-        ? await stream.read(response, resetIdleTimer) : await response.json();
+        ? await stream.read(response, resetIdleTimer, request.onStreamProgress) : await response.json();
       requestSignal.throwIfAborted();
       const error = stream?.error?.(data);
       return error ? failure(error) : readBatch(request, data);

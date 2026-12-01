@@ -63,6 +63,11 @@ async function checkReplacementPopup({page, evaluate, until, request, dispatch, 
   await shown('关闭双栏');
   assert.equal(tab.lastReaderCommand, 'reader:switch-mode');
   assert.equal(session[`reader:${tabId}`].session.mode, 'dual');
+  tab.readerState = { mode: 'dual', status: 'error', total: 2, done: 1, failed: 1, error: 'timeout' };
+  await shown('重试失败项');
+  await click('重试失败项');
+  await until(() => tab.readerRetryMode === 'dual');
+  await shown('关闭双栏');
   assert.equal(tab.selectionId, selectionId);
   await evaluate(`Array.from(document.querySelectorAll('.mode-field .mode-name')).find(button => button.textContent === '原位翻译').click()`);
   await click('切换为原位翻译');

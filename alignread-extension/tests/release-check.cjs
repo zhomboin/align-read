@@ -10,6 +10,7 @@ const {checkSettings} = require('./settings-check.cjs');
 const {aiResponse, checkAiWorker, checkNamedAiWorkers, timedStreams} = require('./ai-check.cjs');
 const {checkInlineRow} = require('./inline-row-check.cjs');
 const {checkHeaderLayout} = require('./header-layout-check.cjs');
+const { checkReaderTimeout } = require('./reader-timeout-check.cjs');
 const { checkConstrainedLayout } = require('./constrained-layout-check.cjs');
 const { checkSiteReadingView } = require('./site-reading-view-check.cjs');
 const {checkRepositoryLayout} = require('./repository-layout-check.cjs');
@@ -123,6 +124,7 @@ function startWorker() {
           delete tab.readerState;
           delete tab.readerSessionId;
         }
+        if (message.type === 'reader:batch-progress') tab.lastProgress = message;
         if (message.type === 'reader:retry') tab.readerRetryMode = tab.readerState?.mode;
         return tab.readerState ?? null;
       },
@@ -753,6 +755,7 @@ async function checkBrowser() {
     await checkHeaderLayout({evaluate, until, page, replaceFixture, startLayout, readerState});
     await checkPaper({evaluate, until, replaceFixture, readerState});
     await checkRepositoryLayout({evaluate, until, page, replaceFixture, startLayout, readerState});
+    await checkReaderTimeout({ evaluate, until, replaceFixture, startLayout, readerState });
     await checkConstrainedLayout({ evaluate, until, replaceFixture, startLayout, readerState });
     await checkSiteReadingView({ evaluate, until, page, replaceFixture, startLayout, readerState });
 

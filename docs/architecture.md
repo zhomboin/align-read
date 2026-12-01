@@ -134,7 +134,7 @@ Reader 状态为 `preparing`、`translating`、`paused`、`partial`、`ready`、
 
 ## 5. Provider、缓存与权限
 
-- **调度。** 页面会话维护段落优先级、去重和批次进度。Worker 校验批次大小与来源并限制并发。服务适配器负责网络超时，Google 适配器对 429 执行限次退避，有道和 AI 适配器返回限流状态。鉴权失败、配额不足和不支持的语言对返回独立错误。部分失败时保留成功译文，并允许重试失败项。
+- **调度。** 页面会话维护段落优先级、去重和批次进度。Worker 校验批次大小与来源并限制并发。网页阅读会话从发出批次开始等待，连续 30 秒没有收到结果或当前批次的流式进展时，取消该批次并等待用户重试。流式进展只计入有内容的译文或推理增量，连接保活消息不会延长网页等待。重试沿用已完成的译文，迟到的旧结果按批次编号丢弃。服务适配器另行处理网络超时，Google 适配器对 429 执行限次退避，有道和 AI 适配器返回限流状态。鉴权失败、配额不足和不支持的语言对返回独立错误。部分失败时保留成功译文，并允许重试失败项。
 - **契约。** `translateSegments(request, credentials, signal)` 接受带批次 ID、阅读选项及译文项 ID 的请求，以及服务凭据和取消信号。Provider 适配器校验并规范化返回值，遗漏、重复和未知 ID 不得错误回填。服务只支持按输入顺序返回时，以明确的服务契约为依据并核验返回数量与类型，异常批次不得盲配。外部请求从 Worker 发起，业务正文只发可翻译文本和必要语言参数，段落 ID 留在本地，服务协议确需关联标识时使用不含页面身份的临时标识。
 - **AI 请求。** 服务目录定义显示名称、默认模型和允许使用的接口地址。请求策略复用 Chat Completions 的请求和响应处理，可为指定模型调整推理或 JSON 参数、为流式服务接入专用解析器。 [服务目录](../alignread-extension/src/shared/ai-settings.ts) · [请求策略](../alignread-extension/src/background/translation/ai-strategies.ts)
 - **AI 响应。** DeepSeek 使用 JSON 输出模式。MiniMax、GLM 和 Kimi 使用流式响应。后台跳过推理内容，拼接译文片段后再校验。流式请求等待首次响应或连续无数据的时限为 27 秒，单次请求最多 90 秒。Worker 用批次内临时序号匹配译文，要求每个序号恰好出现一次且译文非空。修改当前服务的端点、模型或密钥后，重新开启需要的翻译功能。 [AI 适配器](../alignread-extension/src/background/translation/ai.ts) · [DeepSeek JSON 输出](https://api-docs.deepseek.com/guides/json_mode/) · [MiniMax 流式响应](https://platform.minimax.io/docs/api-reference/text-openai-api#streaming-response)

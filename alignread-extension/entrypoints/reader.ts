@@ -72,8 +72,12 @@ export default defineUnlistedScript(() => {
         active?.resume();
         reply(active?.state() ?? null);
         break;
+      case 'reader:batch-progress':
+        if (active?.id === command.sessionId) active.batchProgress(command.batchId);
+        reply(null);
+        break;
       case 'reader:retry':
-        active?.retry?.();
+        active?.retry();
         reply(active?.state() ?? null);
         break;
       case 'reader:clear-cache':

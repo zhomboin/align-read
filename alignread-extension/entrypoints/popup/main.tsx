@@ -121,7 +121,7 @@ function Popup() {
 
   const active = Boolean(reader && (reader.status !== 'error' || reader.total > 0));
   const translationAction = !active ? modeLabels[mode].start : mode === readerMode ? '重新翻译' : modeLabels[mode].switch;
-  const retry = readerMode !== 'dual' && (reader?.failed ?? 0) > 0;
+  const retry = (reader?.failed ?? 0) > 0 || reader?.error === 'timeout';
   const access = page && selectedProviderAccess(page.settings);
   const configuredProviders = page ? providers.filter((id) => page.settings.providers[id].configured) : [];
   const setup = access && (!access.configured || !access.authorized);

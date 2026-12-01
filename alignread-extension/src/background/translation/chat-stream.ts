@@ -4,7 +4,9 @@ export const CHAT_STREAM_TIMEOUT_MS = 90_000;
 export const CHAT_STREAM_IDLE_TIMEOUT_MS = 27_000;
 const MAX_BUFFER_LENGTH = 256_000;
 
-export async function readChatStream(response: Response, receivedBytes: () => void, isError?: (data: unknown) => unknown): Promise<unknown> {
+export async function readChatStream(
+  response: Response, receivedBytes: () => void, onProgress?: () => void, isError?: (data: unknown) => unknown,
+): Promise<unknown> {
   if (!response.body) return null;
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -31,9 +33,13 @@ export async function readChatStream(response: Response, receivedBytes: () => vo
         if (isError?.(frame)) return frame;
         const choice: unknown = isRecord(frame) && Array.isArray(frame.choices) ? frame.choices[0] : undefined;
         if (!isRecord(choice)) continue;
-        if (isRecord(choice.delta) && typeof choice.delta.content === 'string') {
-          content += choice.delta.content;
+        if (isRecord(choice.delta)) {
+          const { content: text, reasoning_content: reasoning } = choice.delta;
+          if (typeof text === 'string') content += text;
           if (content.length > MAX_BUFFER_LENGTH) return null;
+          if ((typeof text === 'string' && text.length) || (typeof reasoning === 'string' && reasoning.length)) {
+            onProgress?.();
+          }
         }
         if (typeof choice.finish_reason === 'string' && choice.finish_reason) return completion(content, choice.finish_reason);
       }
