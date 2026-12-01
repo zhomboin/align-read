@@ -51,13 +51,9 @@ export const ai: TranslationProvider<AiCredentials & { provider: AiProviderId }>
       if (response.status === 404) return failure('ai-endpoint');
       if (response.status === 429) return failure('rate-limit');
       if (!response.ok) return failure('provider-error');
-      const receivedData = () => {
-        resetIdleTimer();
-        request.onStreamData?.();
-      };
-      if (stream) receivedData();
+      if (stream) resetIdleTimer();
       const data: unknown = stream && response.headers.get('Content-Type')?.toLowerCase().includes('text/event-stream')
-        ? await stream.read(response, receivedData) : await response.json();
+        ? await stream.read(response, resetIdleTimer, request.onStreamProgress) : await response.json();
       requestSignal.throwIfAborted();
       const error = stream?.error?.(data);
       return error ? failure(error) : readBatch(request, data);

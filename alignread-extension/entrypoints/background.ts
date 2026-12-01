@@ -597,7 +597,7 @@ async function translate(tabId: number, kind: SessionKind, grant: Grant, message
   if (signal.aborted) return failure('stale');
   let lastProgress = -Infinity;
   const request = {
-    onStreamData: kind === 'reader' ? () => {
+    onStreamProgress: kind === 'reader' ? () => {
       const now = Date.now();
       if (signal.aborted || now - lastProgress < 1000) return;
       lastProgress = now;

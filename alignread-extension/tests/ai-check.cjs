@@ -17,7 +17,8 @@ function streamedResponse({signal}, content, mode) {
   const answer = frame({content});
   const split = answer.indexOf(Buffer.from('译')) + 1;
   const chunks = [reasoning, answer.subarray(0, split), answer.subarray(split)];
-  if (mode === 'stalled-stream' || mode === 'continuous-stream') chunks.splice(1);
+  if (mode === 'keepalive-only') chunks.splice(0, chunks.length, Buffer.from(': ping\n\n'), frame({ content: '' }));
+  else if (mode === 'stalled-stream' || mode === 'continuous-stream') chunks.splice(1);
   else if (mode === 'stream-provider-timeout') chunks.push(data({base_resp: {status_code: 2066}}));
   else if (mode !== 'truncated-stream') chunks.push(frame({}, mode === 'length-stream' ? 'length' : 'stop'));
 
@@ -221,6 +222,12 @@ async function checkNamedAiWorkers({request, dispatch, settings, tabs, grants, s
       assert.equal(progress.type, 'reader:batch-progress');
       assert.equal(progress.sessionId, sessionId);
       assert.equal(progress.batchId, batchId);
+      setResponse('keepalive-only');
+      const empty = await dispatch({ type: 'batch', sessionId, batchId: 'empty-stream', items: [{ id: 'sample', text: 'Reader text' }] },
+        { tab: { id: tabId }, documentId, url, frameId: 0 });
+      assert.equal(empty.error, 'invalid-response');
+      assert.equal(tabs.get(tabId).lastProgress.batchId, batchId);
+      setResponse('success');
     } else assert.equal(progress, undefined);
     assert((await request({type: 'selection-start', tabId, provider, options: {
       source: 'en', target: 'zh-CN', range: 'main',

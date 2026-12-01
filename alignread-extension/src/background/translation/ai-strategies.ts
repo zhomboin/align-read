@@ -8,7 +8,7 @@ type AiStrategy = {
   options?: (model: string) => Record<string, unknown>;
   stream?: {
     idleTimeout: number;
-    read: (response: Response, onData: () => void) => Promise<unknown>;
+    read: (response: Response, onData: () => void, onProgress?: () => void) => Promise<unknown>;
     error?: (data: unknown) => ErrorCode | undefined;
   };
 };
