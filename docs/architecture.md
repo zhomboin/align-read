@@ -8,9 +8,9 @@
 
 | 范围 | PRD | 实际交付 |
 | --- | --- | --- |
-| 操作入口 | F-01、F-08 | 弹窗选择模式、语言和提取范围，控制当前标签页的翻译。设置页管理服务、缓存、站点禁用和阅读偏好 |
-| 双栏阅读 | F-02、F-03 | 左栏保留真实原网页及原有交互；右栏是独立滚动的结构化只读译文；分隔条可拖动，默认各半，左栏可调范围为 35%–70% |
-| 原译对齐 | F-04、F-05、F-12 | 普通双栏正文可通过选中译句定位原句。 段落级双向悬停高亮、直接点击定位和按锚点联动。译文支持 Enter 定位，同步默认开启 |
+| 操作入口 | F-01、F-08 | 弹窗顶部一键开启或切换三档翻译模式，支持 `Alt+D`、`Alt+S` 全局快捷键。设置页通过顶部标签与服务列表管理凭据、阅读偏好、PDF、快捷键和站点缓存 |
+| 双栏阅读 | F-02、F-03 | 左栏保留真实原网页及原有交互；右栏采用单行工具栏、自动收起完成进度并匹配原文字号；分隔条带可见手柄，左栏可调范围为 35%–70% |
+| 原译对齐 | F-04、F-05、F-12 | 普通双栏正文支持选中译句定位原句；段落级双向悬停高亮、点击定位与锚点滚动联动；译文块采用方向键漫游焦点与 Enter 定位 |
 | 翻译执行 | F-06 | 支持 Google Cloud Translation Basic、有道智云、自定义 AI 和[官方 AI 服务](translation-services.md)。分批翻译、增量展示、失败可重试，多个标签页独立运行 |
 | 恢复与边界 | F-07、F-08 | 关闭和失效时清理扩展的页面改动；受限页面和布局冲突给出原因；外发前确认，排除敏感输入 |
 | 选词与段落翻译 | F-09、F-10 | 当前标签页中的两个独立开关。「译」打开选词卡片，按段落快捷键逐段插入译文 |
@@ -29,43 +29,21 @@ PDF 阅读器先按绘图范围保留可识别的整张图表，也检查横线�
 
 ## 2. 技术基线与代码结构
 
-采用 **Chrome 桌面 Manifest V3、TypeScript、WXT、React**。WXT 管理扩展入口、开发构建和打包。React 用于 Popup、Options 和右栏。提取、映射、滚动和任务编排采用独立 TypeScript 模块。翻译适配器支持 Google Cloud Translation Basic v2、有道智云 NMT 批量翻译和兼容 OpenAI Chat Completions 的 AI 服务。用户在设置页填写各自凭据，并分别授权向服务发送可翻译文本。
+采用 **Chrome 桌面 Manifest V3、TypeScript、WXT、React**。WXT 管理扩展入口、开发构建和打包。React 用于 Popup、Options 和双栏面板，选词与段落反馈采用轻量原生 DOM，所有界面共用一套浅色 / 深色配色变量体系。
 
-```text
-alignread-extension/
-  wxt.config.ts
-  entrypoints/
-    background.ts              # MV3 Service Worker
-    reader.ts                  # 由 scripting API 在顶层文档按需注入
-    selection.ts               # 按需注入选词功能
-    paragraph.ts               # 按需注入段落功能
-    popup/                     # 当前标签页的状态与操作
-    options/                   # 全局配置、站点规则和隐私设置
-  src/
-    reader/
-      session/                 # 双栏与原位会话、任务队列、文字替换与恢复
-      extraction/              # 提取、过滤、分段和结构化阅读树
-      layout/                  # 分栏、分隔条、页面改动记录和恢复
-      alignment/               # 源节点映射、高亮、定位与滚动联动
-      ui/                      # Shadow DOM 里的工具栏和译文面板
-    selection/                 # 选区检查、翻译会话与浮动卡片
-    background/
-      translation/             # Provider 契约、适配器、请求校验和限流
-      settings/                # 设置、授权记录、存储访问
-    shared/                    # 可序列化类型、消息协议和错误码
-  tests/
-    release-check.cjs          # 检查生产构建，运行 Worker 和 Chromium 回归
-    selection-check.cjs        # AC-P1-01 及选词边界用例
-    replacement-check.cjs      # AC-P1-03 及原位翻译回归
-    spa-check.cjs              # AC-P1-05 及动态内容、路由与授权回归
-    fixtures/                  # 本地测试页面和结构样本
-```
+- 扩展清单与构建配置：[wxt.config.ts](../alignread-extension/wxt.config.ts)
+- 后台服务与命令分发：[background.ts](../alignread-extension/entrypoints/background.ts)
+- 工具栏弹窗与设置页：[popup/main.tsx](../alignread-extension/entrypoints/popup/main.tsx)、[options/main.tsx](../alignread-extension/entrypoints/options/main.tsx)
+- 网页阅读会话、提取、分栏与对齐：[reader.tsx](../alignread-extension/src/reader/session/reader.tsx)、[document.ts](../alignread-extension/src/reader/extraction/document.ts)、[split.ts](../alignread-extension/src/reader/layout/split.ts)、[alignment.ts](../alignread-extension/src/reader/alignment/alignment.ts)
+- 选词卡片与段落翻译：[selection.ts](../alignread-extension/src/selection/selection.ts)、[panel.ts](../alignread-extension/src/selection/panel.ts)、[paragraphs.ts](../alignread-extension/src/selection/paragraphs.ts)
+- PDF 阅读与译本导出：[pdf/main.ts](../alignread-extension/entrypoints/pdf/main.ts)、[export-document.ts](../alignread-extension/src/pdf/export-document.ts)
+- 公共配色变量与页面主题适配：[tokens.css](../alignread-extension/src/shared/tokens.css)、[page-theme.ts](../alignread-extension/src/shared/page-theme.ts)
 
 | 运行上下文 | 持有的状态与职责 |
 | --- | --- |
-| Popup / Options | 工具栏弹窗操作当前文档。独立标签页中的设置按翻译服务、双栏阅读、PDF 阅读、快捷键、站点与缓存分区，阅读与站点偏好按分类保存。两者都通过 Worker 处理请求。弹窗关闭后翻译继续。 |
-| Content Script | 每个顶层文档最多拥有一个双栏或原位会话，以及相互独立的选词和段落会话。双栏和选词通过 Shadow DOM 挂载界面，原位翻译直接写入现有文字节点。 |
-| Service Worker | 接收扩展操作、执行注入、管理授权和设置、核验来自页面的请求、执行 Provider 批次并统一限流。 |
+| Popup / Options | 工具栏弹窗置顶一键模式操作与会话控制。独立标签页设置按翻译服务、阅读偏好、PDF 阅读、快捷键、站点与缓存分区，偏好项即时保存，危险操作统一经确认弹窗执行。 |
+| Content Script | 每个顶层文档最多拥有一个双栏、原位或段落双语会话，以及相互独立的选词和段落会话。双栏、浮条、选词和段落反馈均挂载在闭合 Shadow DOM 内，并按网页背景亮度自动切换深浅主题。 |
+| Service Worker | 接收弹窗、设置与全局快捷键指令，执行按需脚本注入、授权核验、翻译批次调度与并发限流。 |
 | Storage | `storage.local` 保存设置、凭据和服务授权记录，`storage.session` 保存标签页与文档的临时任务授权。原文、译文和 DOM 映射留在各自会话内存。 |
 
 Worker 按需注入网页、选词或段落翻译脚本。状态查询没有回复或发送失败时，注入对应脚本。同一文档内可复用已加载的脚本。Chrome 可以回收 Worker，页面队列保留在 Content Script，设置从存储重读，Worker 内的并发槽与请求控制器只服务当前在途批次。

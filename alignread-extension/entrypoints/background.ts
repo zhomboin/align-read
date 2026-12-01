@@ -61,7 +61,31 @@ export default defineBackground(() => {
       void stopAfterPermissionRemoval().catch(() => undefined);
     }
   });
+  browser.commands?.onCommand.addListener((command, tab) => {
+    void handleCommand(command, tab?.id).catch(() => undefined);
+  });
 });
+
+async function handleCommand(command: string, activeTabId?: number) {
+  if (command !== 'toggle-dual' && command !== 'toggle-selection') return;
+  const tabId = activeTabId ?? (await browser.tabs.query({ active: true, currentWindow: true }))[0]?.id;
+  if (!isTabId(tabId)) return;
+  await onTab(tabId, async () => {
+    const settings = await getSettings();
+    const options = { source: settings.source, target: settings.target, range: settings.range };
+    if (command === 'toggle-dual') {
+      const active = await getGrant(tabId, 'reader');
+      await popup(active
+        ? { type: 'control', tabId, command: 'stop' }
+        : { type: 'start', tabId, provider: settings.provider, options, mode: 'dual', confirmSensitive: false });
+      return;
+    }
+    const active = await getGrant(tabId, 'selection');
+    await popup(active
+      ? { type: 'selection-stop', tabId }
+      : { type: 'selection-start', tabId, provider: settings.provider, options, confirmSensitive: false });
+  });
+}
 
 async function stopAfterPermissionRemoval() {
   const settings = await getSettings();

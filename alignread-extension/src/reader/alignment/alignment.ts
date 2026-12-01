@@ -1,3 +1,4 @@
+import { detectPageTheme } from '../../shared/page-theme';
 import { readerSelection } from './sentences';
 import type { Block } from '../extraction/document';
 
@@ -47,8 +48,12 @@ export function connectAlignment({
     entries.push(block);
     sourceElements.set(block.source, entries);
   }
+  const darkPage = detectPageTheme() === 'dark' ||
+    (detectPageTheme() === undefined && window.matchMedia('(prefers-color-scheme: dark)').matches);
   const style = new CSSStyleSheet();
-  style.replaceSync('::highlight(alignread-paragraph) { background: #f7dd8c; color: #17211c; text-decoration: underline solid #866226; }');
+  style.replaceSync(darkPage
+    ? '::highlight(alignread-paragraph) { background: #594612; color: #fff6db; }'
+    : '::highlight(alignread-paragraph) { background: #fceba6; color: #18221e; }');
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, style];
   let highlightTimer = 0;
   let frame = 0;

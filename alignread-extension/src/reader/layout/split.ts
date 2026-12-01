@@ -1,3 +1,4 @@
+import { applyHostTheme } from '../../shared/page-theme';
 import { clampRatio } from '../../shared/reader-messages';
 import { createContentFit } from './fit-content';
 import type { ReadingLayer } from './site-reading-view';
@@ -44,6 +45,7 @@ export function createSplit(
   let originalScroll: ReturnType<typeof captureScroll> | undefined;
 
   function mountHost() {
+    applyHostTheme(host);
     const root = layer?.element ?? document.documentElement;
     // Both overlays share a z-index, so keep the selection overlay above the reader.
     root.insertBefore(host, root.querySelector(':scope > [data-alignread-selection]'));

@@ -12,10 +12,9 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: var(--track-padding);
-  border: 1px solid var(--field-line);
-  border-radius: 10px;
-  background: var(--surface-hover);
-  box-shadow: var(--inset);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
 }
 
 .segmented-choices::before {
@@ -24,18 +23,18 @@
   inset-block: var(--track-padding);
   inset-inline-start: var(--track-padding);
   inline-size: calc(50% - var(--track-padding));
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--accent);
   pointer-events: none;
-  transition: transform 160ms cubic-bezier(.2, .75, .25, 1);
+  transition: transform 150ms cubic-bezier(.2, .75, .25, 1);
 }
 
 .segmented-choices[data-second="true"]::before { transform: translateX(100%); }
 .segmented-choices:dir(rtl)[data-second="true"]::before { transform: translateX(-100%); }
-.segmented-field:disabled .segmented-choices { opacity: .57; }
+.segmented-field:disabled .segmented-choices { opacity: 0.5; }
 
 .segmented-choices label { position: relative; display: grid; cursor: pointer; }
-.segmented-field:disabled label { cursor: default; }
+.segmented-field:disabled label { cursor: not-allowed; }
 .segmented-choices input {
   position: absolute;
   inline-size: 1px;
@@ -47,15 +46,15 @@
 .segmented-choices label > span {
   display: grid;
   place-items: center;
-  min-block-size: 34px;
+  min-block-size: 32px;
   padding: 4px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   color: var(--muted);
   font-weight: 600;
   text-align: center;
 }
 
-.segmented-choices input:checked + span { color: var(--light); }
+.segmented-choices input:checked + span { color: var(--on-accent); }
 .segmented-choices label:hover input:not(:checked, :disabled) + span { color: var(--ink); }
 .segmented-choices input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 1px; }
 

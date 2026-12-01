@@ -9,7 +9,7 @@ export type ReaderModeSwitch = {
 };
 
 export function focusReaderMode(root: ShadowRoot) {
-  root.querySelector<HTMLInputElement>('.reader-mode-field input[type=range]')?.focus({ preventScroll: true });
+  root.querySelector<HTMLElement>('.reader-mode-field [data-active-mode="true"]')?.focus({ preventScroll: true });
 }
 
 export function ReaderModeControl({ mode, modeSwitch }: { mode: ReaderMode; modeSwitch: ReaderModeSwitch }) {
@@ -26,9 +26,11 @@ export function ReplacementControls({ mode, modeSwitch, close, state }: {
     <section className="replacement-controls" aria-label={mode === 'bilingual' ? 'AlignRead 段落双语' : 'AlignRead 原位翻译'}>
       <div className="controls" aria-busy={modeSwitch.pending}>
         <ReaderModeControl mode={mode} modeSwitch={modeSwitch} />
-        <button type="button" disabled={modeSwitch.pending} onClick={close}>{mode === 'bilingual' ? '关闭段落双语' : '恢复原文'}</button>
+        <button type="button" className="close-btn" disabled={modeSwitch.pending} onClick={close}>
+          {mode === 'bilingual' ? '关闭段落双语' : '恢复原文'}
+        </button>
       </div>
-      {modeSwitch.error && <p className="mode-switch-error" role="status">{errors[modeSwitch.error]}</p>}
+      {modeSwitch.error && <p className="mode-switch-error" role="alert">{errors[modeSwitch.error]}</p>}
       <ReaderProgress state={state} />
     </section>
   );

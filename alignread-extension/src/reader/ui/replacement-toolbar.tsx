@@ -1,6 +1,7 @@
 import type { ReaderMode, ReaderState } from '../../shared/reader-messages';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
+import { applyHostTheme } from '../../shared/page-theme';
 import { focusReaderMode, ReplacementControls, type ReaderModeSwitch } from './reader-mode-controls';
 import css from './reader.css?inline';
 
@@ -21,6 +22,7 @@ export function createReplacementToolbar(mode: ReaderMode, layer?: HTMLElement) 
   const root = createRoot(shadow);
 
   function mount() {
+    applyHostTheme(host);
     const documentRoot = layer ?? document.documentElement;
     if (host.parentElement !== documentRoot) {
       documentRoot.insertBefore(host, documentRoot.querySelector(':scope > [data-alignread-selection]'));
@@ -31,6 +33,7 @@ export function createReplacementToolbar(mode: ReaderMode, layer?: HTMLElement) 
   return {
     mount,
     render(state: ReaderState, modeSwitch: ReaderModeSwitch, close: () => void) {
+      applyHostTheme(host);
       flushSync(() => root.render(<ReplacementControls mode={mode} state={state} modeSwitch={modeSwitch} close={close} />));
     },
     focusMode: () => focusReaderMode(shadow),

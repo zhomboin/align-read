@@ -37,6 +37,8 @@ assert.deepEqual(manifest.optional_host_permissions,
 assert.deepEqual(manifest.host_permissions, ['file:///*']);
 assert.equal(manifest.content_scripts, undefined);
 assert.deepEqual(manifest.options_ui, {open_in_tab: true, page: 'options.html'});
+assert.equal(manifest.commands['toggle-dual'].suggested_key.default, 'Alt+D');
+assert.equal(manifest.commands['toggle-selection'].suggested_key.default, 'Alt+S');
 const googleOrigin = 'https://translation.googleapis.com/*';
 const youdaoOrigin = 'https://openapi.youdao.com/*';
 const id = 'alignread-test';
@@ -58,6 +60,7 @@ const storage = (data) => ({
   async remove(key) { delete data[key]; },
 });
 let listener;
+let commandListener;
 let permissionRemoved;
 let response = 'success';
 let blocked;
@@ -77,6 +80,9 @@ function startWorker() {
       id, getURL: (suffix) => origin + suffix,
       onMessage: { addListener(handler) { listener = handler; } },
       async getPlatformInfo() { heartbeats++; return {}; },
+    },
+    commands: {
+      onCommand: { addListener(handler) { commandListener = handler; } },
     },
     storage: {
       onChanged: event(),
@@ -278,6 +284,14 @@ async function checkWorker() {
   for (const tabId of [2, 3, 4]) assert.deepEqual(await start(tabId), {ok: false, error: 'unsupported-page'});
   tabs.set(5, {url: 'https://example.test/one', documentId: 'doc-a'});
   tabs.set(6, {url: 'https://example.test/two', documentId: 'doc-b'});
+  commandListener('toggle-selection', {id: 5});
+  await until(() => Boolean(session['selection:5']));
+  commandListener('toggle-selection', {id: 5});
+  await until(() => session['selection:5'] === undefined);
+  commandListener('toggle-dual', {id: 5});
+  await until(() => Boolean(session['reader:5']));
+  commandListener('toggle-dual', {id: 5});
+  await until(() => session['reader:5'] === undefined);
   assert((await start(5)).ok && (await start(6)).ok);
   const a = session['reader:5'].session.id;
   const b = session['reader:6'].session.id;
@@ -774,6 +788,8 @@ async function checkBrowser() {
     await evaluate('pane.querySelector(".retry").click()');
     await until(async () => (await readerState())?.status === 'ready');
     assert.equal(await evaluate('pane.querySelectorAll("article button").length'), 0);
+    assert.equal(await evaluate('pane.querySelector(".toolbar progress")'), null);
+    assert.equal(await evaluate('pane.querySelectorAll("[data-reader-block][tabindex=\\"0\\"]").length'), 1);
     assert(await evaluate(String.raw`{
       const matches = [...pane.querySelectorAll('article p[data-reader-block]')]
         .filter(element => element.textContent.includes('Read the topic in order'));
@@ -801,6 +817,11 @@ async function checkBrowser() {
         throw Error('Clicking translated text must locate the original');
       }
       CSS.highlights.delete('alignread-paragraph');
+      matches[0].focus({preventScroll:true});
+      matches[0].dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true, cancelable:true}));
+      if (pane.activeElement === matches[0] || pane.querySelectorAll('[data-reader-block][tabindex="0"]').length !== 1) {
+        throw Error('Roving tabindex must move focus with ArrowDown');
+      }
       matches[1].focus({preventScroll:true});
       matches[1].dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}));
       if (pane.activeElement !== matches[1] || !CSS.highlights.has('alignread-paragraph')) {

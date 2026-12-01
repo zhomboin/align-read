@@ -1,22 +1,15 @@
 const assert = require('node:assert/strict');
 
-async function moveModeSlider(page, evaluate, input, mode, drag = false) {
-  const bounds = await evaluate(`{
-    const slider = ${input};
-    slider.scrollIntoView({block: 'nearest'});
-    const rect = slider.getBoundingClientRect();
-    ({left: rect.left + 5, right: rect.right - 5, y: rect.top + rect.height / 2});
+async function moveModeSlider(page, evaluate, containerExpr, mode) {
+  const point = await evaluate(`{
+    const root = ${containerExpr};
+    const button = root.matches('[data-mode]') ? root : root.querySelector('[data-mode="${mode}"]');
+    button.scrollIntoView({block: 'nearest'});
+    const rect = button.getBoundingClientRect();
+    ({x: rect.left + rect.width / 2, y: rect.top + rect.height / 2});
   }`);
-  const x = mode === 'dual' ? bounds.left : mode === 'replace' ? (bounds.left + bounds.right) / 2 : bounds.right;
-  const start = drag ? bounds.left + bounds.right - x : x;
-  await page('Input.dispatchMouseEvent', { type: 'mousePressed', x: start, y: bounds.y, button: 'left', buttons: 1, clickCount: 1 });
-  if (drag) {
-    for (let step = 1; step <= 5; step++) {
-      const position = start + (x - start) * step / 5;
-      await page('Input.dispatchMouseEvent', { type: 'mouseMoved', x: position, y: bounds.y, button: 'left', buttons: 1 });
-    }
-  }
-  await page('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y: bounds.y, button: 'left', clickCount: 1 });
+  await page('Input.dispatchMouseEvent', { type: 'mousePressed', x: point.x, y: point.y, button: 'left', buttons: 1, clickCount: 1 });
+  await page('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1 });
 }
 
 async function checkProgressBrowser({ page, evaluate, until }) {
@@ -30,12 +23,14 @@ async function checkProgressBrowser({ page, evaluate, until }) {
     }
     replacementBatches.length = 0;
     replacementHeld.add('Progress line 34');`);
-  const command = type => evaluate(`readerCommand({type:'reader:${type}'})`);
+  const command = (type) => evaluate(`readerCommand({type:'reader:${type}'})`);
   const read = () => evaluate(`{
     const root = readerControl('.replacement-controls');
     const bar = root.querySelector('progress');
-    ({label:root.querySelector('.status [role=status]').textContent, count:root.querySelector('.progress-count')?.textContent,
-      value:bar?.getAttribute('value'), max:bar?.max, fits:root.getBoundingClientRect().left >= 0 &&
+    const statusNode = root.querySelector('.status [role=status], .status [role=alert]');
+    ({label:statusNode?.textContent, count:root.querySelector('.progress-count')?.textContent,
+      value:bar ? bar.getAttribute('value') : null, max:bar?.max ?? null,
+      fits:root.getBoundingClientRect().left >= 0 &&
         root.getBoundingClientRect().right <= innerWidth && root.scrollWidth <= root.clientWidth});
   }`);
   assert((await evaluate(`readerCommand({type:'reader:start',session:{id:'progress',mode:'replace',range:'main',
@@ -50,7 +45,7 @@ async function checkProgressBrowser({ page, evaluate, until }) {
     await command('resume');
     await evaluate('replacementRelease.get(' + JSON.stringify(batch) + ')()');
     await until(async () => (await read()).label === '翻译完成');
-    assert.deepEqual(await read(), { label: '翻译完成', count: '35/35 段', value: '35', max: 35, fits: true });
+    assert.deepEqual(await read(), { label: '翻译完成', count: '35/35 段', value: null, max: null, fits: true });
 
     await evaluate("history.pushState(null, '', '/next-article')");
     await until(async () => (await read()).label === '正在提取页面内容');
