@@ -1,108 +1,49 @@
 # 本地开发
 
-1. 在 WSL Ubuntu 中打开项目根目录。按 [Node.js 版本文件](../alignread-extension/.nvmrc) 切换 Node.js，安装依赖并构建。
+在 WSL Ubuntu 中运行命令，在桌面 Chrome 116 或更新版本中加载扩展。开发需要 Git、Node.js 22（至少 22.13）和 npm。下面用 nvm 安装项目指定的 Node.js 版本。 [nvm 安装说明](https://github.com/nvm-sh/nvm#installing-and-updating) · [Node.js 版本文件](../alignread-extension/.nvmrc)
+
+## 启动
+
+1. 在 WSL 获取源码并安装依赖。已有仓库时，直接进入它的 `alignread-extension/` 目录即可。
 
    ```bash
-   cd alignread-extension
+   git clone https://github.com/zhomboin/align-read.git
+   cd align-read/alignread-extension
    nvm install
    nvm use
    npm ci
-   npm run check
-   npm run build
    ```
 
-2. 在桌面 Chrome 116 或更新版本中打开 `chrome://extensions`，启用开发者模式，选择「加载已解压的扩展程序」，选择扩展目录下的 `.output/chrome-mv3`。使用 Windows Chrome 时，在文件选择器中通过 `\\wsl.localhost` 浏览到 Ubuntu 中的构建目录。
-3. 按 [配置与使用说明](../README.md#配置翻译和开始使用) 在扩展设置中配置开发用翻译服务并测试连接。凭据保存在本机扩展设置中。修改代码后，从当前开发工作树的扩展目录重新运行 `npm run build`。在 `chrome://extensions` 核对加载目录，点击「重新加载」。刷新每个已打开的测试网页，再重新开启待验证的翻译模式。
-
-## AI 翻译验证
-
-1. 要验证扩展与后台的集成，在 WSL 的扩展目录执行下面的命令。测试模拟 AI 接口响应，覆盖域名授权、连接测试、双栏、选词和异常响应，无需准备密钥。
+2. 在扩展目录做类型检查和构建。用 `realpath` 查看构建目录的完整位置。
 
    ```bash
    npm run check
    npm run build
-   npm run test:settings
+   realpath .output/chrome-mv3
    ```
 
-2. 要验证真实服务，在「设置 → 翻译服务」左侧列表选择对应服务，根据[翻译服务配置](translation-services.md)填写测试密钥和可用模型。勾选外发同意，点击「保存」并授予对应域名的访问权限，再点击「测试连接」验证。
-3. 点击右上角「设为当前服务」，打开公开测试网页。分别开启双栏、原位和选词翻译，检查译文语言、段落定位、恢复原文和选词结果。清除对应配置后，确认扩展提示重新设置。
+3. 在 Chrome 打开 `chrome://extensions`，开启「开发者模式」，选择「加载已解压的扩展程序」。选择上一步得到的目录。使用 Windows Chrome 时，在文件选择器中从 `\\wsl.localhost\Ubuntu` 进入 WSL 的构建目录。
+4. 按[翻译服务配置](translation-services.md)在扩展中配置测试服务。每次修改后重新运行 `npm run build`，在扩展管理页点击「重新加载」，然后刷新用于测试的网页。
 
-验证 MiniMax 国际站时使用该站点的密钥。若请求超时，记录所选模型、等待时长和设置页错误提示。
+## 定向验证
 
-## 手动验证
+在扩展目录先执行 `npm run check` 和 `npm run build`，再依改动范围选用下表中的命令。浏览器测试默认使用 PATH 中的 `chromium`。如果使用其他 Linux Chromium 或 Chrome，把 `CHROMIUM_BIN` 设为该程序的绝对路径，例如 `CHROMIUM_BIN='<Linux 浏览器程序的绝对路径>' npm run test:settings`。这些测试使用模拟翻译响应，无需 API 凭据。
 
-在扩展目录执行下方命令，把 `<本地测试端口>` 替换为本机可用端口。
+| 改动范围 | 命令 |
+| --- | --- |
+| 设置、服务配置与连接 | `npm run test:settings` |
+| 选词翻译 | `npm run test:selection` |
+| 双栏布局、正文提取和网页控制 | `npm run test:layout` |
+| 原位翻译、段落双语及句子定位 | `npm run test:replace` |
+| 动态页面和站内导航 | `npm run test:spa` |
+| PDF 阅读、预译与导出 | `npm run test:pdf` |
 
-```bash
-python3 -m http.server '<本地测试端口>' --bind 127.0.0.1 --directory tests/fixtures
-```
-
-在 Chrome 打开 `http://localhost:<本地测试端口>/` 和同目录下的 `layout-structures.html`，检查以下行为。
-
-- 两处重复原文分别定位正确，链接、锚点、折叠区和文本选择可用，关闭双栏后原页恢复。
-- 网格列表、提示框、折叠摘要、图注和宽表格在默认及较窄译文栏中可用。
-- 新闻条的标签、分隔符和链接同排显示。缩窄译文栏时，长链接在自己的位置换行。
-- 两个标签页可独立启停，关闭或刷新页面会清理译文。检查窄窗口、禁用站点、缺少授权、服务鉴权及失败重试。
-- 在同目录的 `replacement.html` 开启原位翻译，检查链接和样式、被保护的文字、窄窗口使用及「恢复原文」。
-- 开启选词翻译，分别在普通网页、双栏原文及原位翻译后的网页选择文字。点击「译」，检查卡片是否使用选中的可见文字。再验证复制、重试、Esc 关闭和选区保留。选取编辑区或隐藏内容时，检查界面与翻译请求。
-
-保持选词翻译关闭，开启段落翻译，选中三个相邻段落的部分文字，单按 Ctrl，逐段核对完整译文及插入位置。再次单按 Ctrl 收起，再用 Ctrl+C 检查复制行为。从弹窗底部打开「段落快捷键」，录入 F8，回到原标签页核对 F8 生效、旧键停用。
-
-在 PostgreSQL 文档中开启段落翻译，点击目录的「4.1.1. Identifiers and Key Words」。用鼠标选中正文里的 SELECT，单按并松开 Ctrl，核对该段下方的加载提示和完整译文。 [PostgreSQL 测试页](https://www.postgresql.org/docs/17/sql-syntax-lexical.html)
-
-验证结束后在启动测试服务的终端按 `Ctrl+C`。自动化回归命令见 [发布验收](test-plan.md#运行)，打包和远程分发步骤见 [Chrome 网上应用店上架](chrome-web-store.md)。
-
-在开发环境验证 SPA 时，按 [SPA 验收](test-plan.md#spa-验收) 检查页面内更新、站内换页及原页恢复。
-
-## 提交与回归
-
-验证 PDF 原位阅读和下载时，在 WSL 扩展目录执行下列命令。测试使用合成 PDF 和模拟翻译服务，检查预译页数、全文翻译和下载。修改 PDF 默认范围时也运行 `npm run test:settings`，核对保存和恢复默认值。
+需要手动验证时，可以在扩展目录启动测试页面。把下方的端口占位符换成一个可用端口。
 
 ```bash
-npm run check
-npm run build
-npm run test:pdf
+python3 -m http.server '<本地测试端口>' --bind localhost --directory tests/fixtures
 ```
 
-从最新的 `main` 创建开发分支。修改设置界面时，在扩展目录执行下面的定向检查。若浏览器不在 PATH，按 [测试计划](test-plan.md#运行) 设置 `CHROMIUM_BIN`。
+在 Chrome 打开 `http://localhost:<本地测试端口>/`，检查开启翻译、定位原文和关闭后恢复网页。结束后按 Ctrl+C 停止测试服务。
 
-```bash
-npm run check
-npm run build
-npm run test:settings
-```
-
-修改选词翻译时，在扩展目录检查类型、构建并运行选词定向测试。
-
-```bash
-npm run check
-npm run build
-npm run test:selection
-```
-
-修改网页双栏或 PDF 阅读时，在扩展目录检查类型并构建。网页双栏使用 `npm run test:layout`，PDF 使用 `npm run test:pdf`。
-
-```bash
-npm run check
-npm run build
-```
-
-按改动范围执行上述定向测试。PDF 浏览器手动验收步骤见 [论文与 PDF 验收](test-plan.md#论文与-pdf-验收)。
-
-修改原位翻译、整页段落双语或双栏句子定位时，执行以下定向检查。使用窄窗验证段下译文，再切换到宽窗双栏，选中译句检查原文高亮及重复句回退。
-
-```bash
-npm run check
-npm run build
-npm run test:replace
-```
-
-修改 SPA 路由、动态提取或后台页面授权时，在扩展目录检查类型、构建并运行 SPA 定向测试。
-
-```bash
-npm run check
-npm run build
-npm run test:spa
-```
-
-推送开发分支并向 `main` 发起 PR。检查 PR 的 **AlignRead regression** 结果，完成代码检视后再合入。全量回归和 ZIP 完整性检查由 GitHub Actions 执行。
+在专用分支开发和提交，通过 PR 合入 `main`。PR 和主分支上的 GitHub Actions 会运行类型检查、构建、全量浏览器回归和 ZIP 完整性检查。 [回归工作流](../.github/workflows/regression.yml) · [部署与发布](deployment.md)

@@ -9,3 +9,4 @@ debug.log
 !.env.example
 .DS_Store
 Thumbs.db
+/ai-docs/
